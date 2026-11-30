@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/profile_activity.dart';
 import '../../shared/models/user_profile.dart';
+import '../moderation/content_visibility.dart';
 import '../profile/profile_provider.dart';
 import '../search/follows_provider.dart';
 
@@ -21,8 +22,16 @@ class FollowedPersonPost {
 final followedPeoplePostsProvider =
     FutureProvider.autoDispose<List<FollowedPersonPost>>((ref) async {
   ref.keepAlive();
-  final profiles = await ref.watch(followedProfilesDetailsProvider.future);
-  final visible = profiles.where((profile) => !profile.isSuspended).toList();
+  final profilesFuture = ref.watch(followedProfilesDetailsProvider.future);
+  final visibilityFuture = ref.watch(contentVisibilityProvider.future);
+  final profiles = await profilesFuture;
+  final visibility = await visibilityFuture;
+  final visible = profiles
+      .where(
+        (profile) =>
+            !profile.isSuspended && !visibility.hidesAuthor(profile.id),
+      )
+      .toList();
   if (visible.isEmpty) return [];
 
   final repo = ref.watch(profileRepositoryProvider);

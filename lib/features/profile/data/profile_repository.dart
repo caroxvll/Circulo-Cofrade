@@ -21,6 +21,17 @@ class ProfileRepository {
 
   bool get isAvailable => _client != null;
 
+  Future<Set<String>> fetchPrivateProfileIds() async {
+    if (_client == null) return {};
+
+    final rows = await _client!
+        .from('profiles')
+        .select('id')
+        .eq('is_private', true);
+
+    return rows.map((row) => row['id'].toString()).toSet();
+  }
+
   Future<UserProfile?> fetchByUserId(String userId) async {
     if (_client == null) return null;
 

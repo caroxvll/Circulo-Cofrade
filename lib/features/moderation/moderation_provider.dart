@@ -81,7 +81,8 @@ final profileBlockedProvider =
   final repo = ref.watch(moderationRepositoryProvider);
   if (!repo.isAvailable) return false;
 
-  return repo.isBlocked(blockerId: user.id, blockedId: profileId);
+  final blocked = await ref.watch(blockedUserIdsProvider.future);
+  return blocked.contains(profileId);
 });
 
 final suspendedUserIdsProvider = FutureProvider<Set<String>>((ref) async {

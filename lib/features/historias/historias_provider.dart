@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/supabase/supabase_bootstrap.dart';
 import '../auth/auth_provider.dart';
+import '../moderation/content_visibility.dart';
 import '../permissions/permissions_provider.dart';
 import '../profile/profile_provider.dart';
 import '../search/follows_provider.dart';
@@ -42,21 +43,25 @@ class HistoriasFeedPage {
   const HistoriasFeedPage({
     required this.items,
     required this.hasMore,
+    this.nextOffset = 0,
     this.isLoadingMore = false,
   });
 
   final List<Historia> items;
   final bool hasMore;
+  final int nextOffset;
   final bool isLoadingMore;
 
   HistoriasFeedPage copyWith({
     List<Historia>? items,
     bool? hasMore,
+    int? nextOffset,
     bool? isLoadingMore,
   }) {
     return HistoriasFeedPage(
       items: items ?? this.items,
       hasMore: hasMore ?? this.hasMore,
+      nextOffset: nextOffset ?? this.nextOffset,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
     );
   }
@@ -74,28 +79,40 @@ class PublishedHistoriasFeed extends AsyncNotifier<HistoriasFeedPage> {
 
   @override
   Future<HistoriasFeedPage> build() async {
+    ref.watch(contentVisibilityProvider);
     if (query.onlyFollowing) {
       ref.watch(followedProfilesProvider);
     }
     final batch = await _fetch(offset: 0);
     return HistoriasFeedPage(
-      items: batch,
-      hasMore: batch.length >= HistoriasRepository.shelfPageSize,
+      items: batch.items,
+      hasMore: batch.fetched >= HistoriasRepository.shelfPageSize,
+      nextOffset: batch.fetched,
     );
   }
 
-  Future<List<Historia>> _fetch({required int offset}) async {
+  Future<({List<Historia> items, int fetched})> _fetch({
+    required int offset,
+  }) async {
+    final visibility = await ref.read(contentVisibilityProvider.future);
     Iterable<String>? authorIds;
     if (query.onlyFollowing) {
       final followed = await ref.read(followedProfilesProvider.future);
-      if (followed.isEmpty) return const [];
+      if (followed.isEmpty) return (items: const <Historia>[], fetched: 0);
       authorIds = followed;
     }
-    return ref.read(historiasRepositoryProvider).fetchPublished(
+    final raw = await ref.read(historiasRepositoryProvider).fetchPublished(
           offset: offset,
           kind: query.kind,
           authorIds: authorIds,
         );
+    return (
+      items: [
+        for (final item in raw)
+          if (!visibility.hidesAuthor(item.authorId)) item,
+      ],
+      fetched: raw.length,
+    );
   }
 
   Future<void> loadMore() async {
@@ -103,11 +120,12 @@ class PublishedHistoriasFeed extends AsyncNotifier<HistoriasFeedPage> {
     if (current == null || !current.hasMore || current.isLoadingMore) return;
     state = AsyncData(current.copyWith(isLoadingMore: true));
     try {
-      final batch = await _fetch(offset: current.items.length);
+      final batch = await _fetch(offset: current.nextOffset);
       state = AsyncData(
         HistoriasFeedPage(
-          items: [...current.items, ...batch],
-          hasMore: batch.length >= HistoriasRepository.shelfPageSize,
+          items: [...current.items, ...batch.items],
+          hasMore: batch.fetched >= HistoriasRepository.shelfPageSize,
+          nextOffset: current.nextOffset + batch.fetched,
         ),
       );
     } catch (_) {
@@ -132,18 +150,30 @@ final staffHistoriasProvider = FutureProvider<List<Historia>>((ref) {
 });
 
 final publishedHistoriasByAuthorProvider =
-    FutureProvider.family<List<Historia>, String>((ref, authorId) {
-  return ref.watch(historiasRepositoryProvider).fetchPublishedByAuthor(authorId);
+    FutureProvider.family<List<Historia>, String>((ref, authorId) async {
+  final visibility = await ref.watch(contentVisibilityProvider.future);
+  if (visibility.hidesAuthor(authorId)) return const [];
+  return ref.read(historiasRepositoryProvider).fetchPublishedByAuthor(authorId);
 });
 
 final historiaByIdProvider =
-    FutureProvider.family<Historia?, String>((ref, id) {
-  return ref.watch(historiasRepositoryProvider).fetchById(id);
+    FutureProvider.family<Historia?, String>((ref, id) async {
+  final visibility = await ref.watch(contentVisibilityProvider.future);
+  final historia = await ref.read(historiasRepositoryProvider).fetchById(id);
+  if (historia == null) return null;
+  if (visibility.hidesAuthor(historia.authorId)) return null;
+  return historia;
 });
 
 final historiaCommentsProvider =
-    FutureProvider.family<List<HistoriaComment>, String>((ref, historiaId) {
-  return ref.watch(historiasRepositoryProvider).fetchComments(historiaId);
+    FutureProvider.family<List<HistoriaComment>, String>((ref, historiaId) async {
+  final visibility = await ref.watch(contentVisibilityProvider.future);
+  final comments =
+      await ref.read(historiasRepositoryProvider).fetchComments(historiaId);
+  return [
+    for (final comment in comments)
+      if (!visibility.hidesAuthor(comment.userId)) comment,
+  ];
 });
 
 final staffHistoriaCommentsProvider =

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../moderation/content_visibility.dart';
 import 'data/mock_search.dart';
 import 'data/recent_searches_store.dart';
 import 'data/search_repository.dart';
@@ -27,6 +28,8 @@ final searchResultsProvider =
   final query = rawQuery.trim();
   if (query.isEmpty) return SearchResults.empty;
 
+  final visibility = await ref.watch(contentVisibilityProvider.future);
+
   await Future<void>.delayed(const Duration(milliseconds: 350));
 
   final results = await ref.read(searchRepositoryProvider).search(query);
@@ -36,5 +39,12 @@ final searchResultsProvider =
     ref.invalidate(recentSearchesProvider);
   }
 
-  return results;
+  return SearchResults(
+    topics: [
+      for (final topic in results.topics)
+        if (!visibility.hidesCommunityTopic(topic)) topic,
+    ],
+    profiles: results.profiles,
+    events: results.events,
+  );
 });

@@ -13,6 +13,7 @@ import '../../core/widgets/cofradeo_network_image.dart';
 import '../../core/constants/app_assets.dart';
 import '../../shared/models/user_profile.dart';
 import '../auth/auth_provider.dart';
+import '../moderation/content_visibility.dart';
 import 'data/profile_repository.dart';
 import 'profile_design.dart';
 import 'profile_provider.dart';
@@ -248,6 +249,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             isPrivate: _isPrivate,
           );
       ref.invalidate(currentUserProfileProvider);
+      ref.invalidate(privateProfileIdsProvider);
       if (mounted) context.pop();
     } on ProfileUnavailableException {
       setState(() => _error = 'Configura Supabase para guardar el perfil.');
