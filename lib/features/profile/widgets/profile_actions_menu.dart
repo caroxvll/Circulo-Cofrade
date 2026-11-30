@@ -51,7 +51,12 @@ Future<void> showProfileActionsMenu(
               ),
               onTap: () async {
                 Navigator.pop(ctx);
-                await _toggleBlock(ref, user.id, profileId, isBlocked);
+                await toggleUserBlock(
+                  ref,
+                  blockerId: user.id,
+                  blockedId: profileId,
+                  isBlocked: isBlocked,
+                );
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -62,7 +67,6 @@ Future<void> showProfileActionsMenu(
                       ),
                     ),
                   );
-                  if (!isBlocked) context.pop();
                 }
               },
             ),
@@ -93,12 +97,12 @@ Future<void> showProfileActionsMenu(
   );
 }
 
-Future<void> _toggleBlock(
-  WidgetRef ref,
-  String blockerId,
-  String blockedId,
-  bool isBlocked,
-) async {
+Future<void> toggleUserBlock(
+  WidgetRef ref, {
+  required String blockerId,
+  required String blockedId,
+  required bool isBlocked,
+}) async {
   final repo = ref.read(moderationRepositoryProvider);
   if (isBlocked) {
     await repo.unblockUser(blockerId: blockerId, blockedId: blockedId);

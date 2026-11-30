@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/models/followed_topic.dart';
 import '../../shared/models/user_profile.dart';
 import '../auth/auth_provider.dart';
+import '../moderation/content_visibility.dart';
 import '../notifications/notifications_provider.dart';
 import '../profile/profile_provider.dart';
 import 'data/follows_repository.dart';
@@ -249,6 +250,7 @@ class ProfileFollowController {
     _ref.invalidate(userProfileProvider(profileId));
     _ref.invalidate(userFollowersDetailsProvider(profileId));
     _ref.invalidate(userFollowingCountProvider(profileId));
+    _ref.invalidate(contentVisibilityProvider);
     _ref.read(notificationsProvider.notifier).refresh();
   }
 

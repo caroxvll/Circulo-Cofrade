@@ -9,6 +9,7 @@ import '../../shared/models/user_profile.dart';
 import '../auth/auth_provider.dart';
 import '../auth/email_verification_gate.dart';
 import '../forums/widgets/forums_beige_background.dart';
+import '../moderation/moderation_provider.dart';
 import '../search/data/follows_repository.dart';
 import '../search/follows_provider.dart';
 import 'profile_design.dart';
@@ -108,7 +109,11 @@ class _UserProfileBody extends ConsumerWidget {
     final followingCountAsync =
         ref.watch(userFollowingCountProvider(profile.id));
 
-    final canViewContent = !profile.isPrivate || isFollowing;
+    final blockedAsync = ref.watch(profileBlockedProvider(profile.id));
+    final blockStatusKnown = blockedAsync.hasValue;
+    final isBlocked = blockedAsync.value ?? false;
+    final canViewContent =
+        blockStatusKnown && !isBlocked && (!profile.isPrivate || isFollowing);
 
     return DefaultTabController(
       length: 2,
@@ -149,7 +154,14 @@ class _UserProfileBody extends ConsumerWidget {
                     const SuspendedAccountBanner(compact: true),
                     const SizedBox(height: 8),
                   ],
-                  if (currentUser != null && supabaseReady) ...[
+                  if (blockStatusKnown && isBlocked && currentUser != null) ...[
+                    _UnblockProfileButton(
+                      onTap: () => _unblock(context, ref, currentUser.id),
+                    ),
+                    const SizedBox(height: 8),
+                  ] else if (blockStatusKnown &&
+                      currentUser != null &&
+                      supabaseReady) ...[
                     _FollowProfileButton(
                       isFollowing: isFollowing,
                       isRequested: isRequested,
@@ -167,7 +179,15 @@ class _UserProfileBody extends ConsumerWidget {
                 ],
               ),
             ),
-            if (!canViewContent)
+            if (!blockStatusKnown)
+              const Expanded(
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.burgundy),
+                ),
+              )
+            else if (isBlocked)
+              const Expanded(child: _BlockedProfileNotice())
+            else if (!canViewContent)
               const Expanded(child: _PrivateProfileLock())
             else ...[
               const ProfilePillTabBar(
@@ -195,6 +215,24 @@ class _UserProfileBody extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _unblock(
+    BuildContext context,
+    WidgetRef ref,
+    String blockerId,
+  ) async {
+    await toggleUserBlock(
+      ref,
+      blockerId: blockerId,
+      blockedId: profile.id,
+      isBlocked: true,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Usuario desbloqueado')),
+      );
+    }
   }
 
   Future<void> _toggleFollow(
@@ -225,6 +263,96 @@ class _UserProfileBody extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+class _BlockedProfileNotice extends StatelessWidget {
+  const _BlockedProfileNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        ProfileDesign.screenPadding,
+        24,
+        ProfileDesign.screenPadding,
+        24,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: AppColors.burgundy.withValues(alpha: 0.35),
+                width: 2,
+              ),
+            ),
+            child: const Icon(
+              Icons.block_outlined,
+              size: 28,
+              color: AppColors.burgundy,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Has bloqueado a este usuario',
+            style: AppTypography.titleLarge().copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'No ves su contenido ni recibes avisos suyos. '
+            'Puedes desbloquearlo con el botón de arriba o desde '
+            'Cuentas bloqueadas, en tu perfil.',
+            style: AppTypography.bodyMedium(
+              color: AppColors.textSecondary,
+            ).copyWith(fontSize: 13.5, height: 1.4),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnblockProfileButton extends StatelessWidget {
+  const _UnblockProfileButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: AppColors.burgundy,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            alignment: Alignment.center,
+            child: Text(
+              'Desbloquear',
+              style: AppTypography.labelSmall(
+                color: AppColors.textOnDark,
+              ).copyWith(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

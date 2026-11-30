@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/supabase/supabase_bootstrap.dart';
 import '../../shared/models/forum.dart';
 import '../auth/auth_provider.dart';
+import '../moderation/content_visibility.dart';
 import '../calendar/calendar_contributors_provider.dart';
 import '../notifications/notifications_provider.dart';
 import '../permissions/permissions_provider.dart';
@@ -122,14 +123,23 @@ class ForumTopicsNotifier extends AsyncNotifier<List<ForumTopic>> {
 
   @override
   Future<List<ForumTopic>> build() {
-    return ref.watch(forumsRepositoryProvider).fetchTopics(forumId);
+    ref.watch(contentVisibilityProvider);
+    return _loadTopics();
+  }
+
+  Future<List<ForumTopic>> _loadTopics() async {
+    final visibility = await ref.read(contentVisibilityProvider.future);
+    final topics =
+        await ref.read(forumsRepositoryProvider).fetchTopics(forumId);
+    return [
+      for (final topic in topics)
+        if (!visibility.hidesCommunityTopic(topic)) topic,
+    ];
   }
 
   Future<void> reload({bool quiet = false}) async {
     if (!quiet) state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => ref.read(forumsRepositoryProvider).fetchTopics(forumId),
-    );
+    state = await AsyncValue.guard(_loadTopics);
   }
 
   void upsert(ForumTopic topic) {
@@ -175,6 +185,11 @@ class ForumTopicsNotifier extends AsyncNotifier<List<ForumTopic>> {
           previous: previous,
         );
         if (parsed == null) return;
+        final visibility = ref.read(contentVisibilityProvider).asData?.value;
+        if (visibility != null && visibility.hidesCommunityTopic(parsed)) {
+          removeById(id);
+          return;
+        }
         // Solo publicados listados (igual que fetchTopics).
         // Editoriales no van al listado del foro (viven en Para ti).
         if (parsed.isEditorial ||
@@ -196,9 +211,13 @@ final forumTopicProvider = FutureProvider.autoDispose
     .family<ForumTopic?, ForumTopicKey>((ref, key) async {
       // Mantener en sesión: atrás → delante no vuelve a skeleton + red.
       ref.keepAlive();
-      return ref
-          .watch(forumsRepositoryProvider)
+      final visibility = await ref.watch(contentVisibilityProvider.future);
+      final topic = await ref
+          .read(forumsRepositoryProvider)
           .fetchTopic(key.forumId, key.topicId);
+      if (topic == null) return null;
+      if (visibility.hidesCommunityTopic(topic)) return null;
+      return topic;
     });
 
 /// Invalida caché del hilo y listados tras cambios de moderación o notificaciones.
