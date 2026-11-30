@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/supabase/supabase_bootstrap.dart';
 import '../auth/auth_provider.dart';
 import '../../shared/models/app_notification.dart';
+import '../moderation/content_visibility.dart';
 import '../profile/profile_provider.dart';
 import 'data/mock_notifications.dart';
 import 'data/notifications_repository.dart';
@@ -60,12 +61,13 @@ class NotificationsNotifier extends AsyncNotifier<List<AppNotification>> {
   @override
   Future<List<AppNotification>> build() async {
     ref.onDispose(() => _silentRefreshDebounce?.cancel());
+    ref.watch(contentVisibilityProvider);
 
     final user = ref.watch(currentUserProvider);
     final repo = ref.read(notificationsRepositoryProvider);
 
     if (user != null && repo.isAvailable) {
-      final list = await repo.fetchForUser(user.id);
+      final list = await _visible(await repo.fetchForUser(user.id));
       _syncProfileActivity(user.id, previous: null, list: list);
       return list;
     }
@@ -132,6 +134,14 @@ class NotificationsNotifier extends AsyncNotifier<List<AppNotification>> {
     });
   }
 
+  Future<List<AppNotification>> _visible(List<AppNotification> list) async {
+    final visibility = await ref.read(contentVisibilityProvider.future);
+    return [
+      for (final notification in list)
+        if (!visibility.hidesNotification(notification)) notification,
+    ];
+  }
+
   Future<void> refresh() async {
     state = const AsyncLoading();
     state = AsyncData(await build());
@@ -147,7 +157,7 @@ class NotificationsNotifier extends AsyncNotifier<List<AppNotification>> {
     final gen = ++_silentRefreshGen;
     try {
       final previous = state.asData?.value;
-      final list = await repo.fetchForUser(user.id);
+      final list = await _visible(await repo.fetchForUser(user.id));
       if (gen != _silentRefreshGen) return;
       _syncProfileActivity(user.id, previous: previous, list: list);
       _syncFollowerCountIfNeeded(previous, list);
@@ -187,6 +197,8 @@ class NotificationsNotifier extends AsyncNotifier<List<AppNotification>> {
           return;
         }
         if (current.any((n) => n.id == parsed.id)) return;
+        final visibility = ref.read(contentVisibilityProvider).asData?.value;
+        if (visibility != null && visibility.hidesNotification(parsed)) return;
         final next = [parsed, ...current];
         final userId = ref.read(currentUserProvider)?.id;
         if (userId != null) {

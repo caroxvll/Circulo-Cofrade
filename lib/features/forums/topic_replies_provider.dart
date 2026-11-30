@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/models/forum.dart';
+import '../moderation/content_visibility.dart';
 import '../moderation/moderation_provider.dart';
 import 'forums_provider.dart';
 
@@ -238,7 +239,10 @@ final topicRepliesFirstPageProvider =
     FutureProvider.autoDispose.family<List<ForumReply>, String>(
   (ref, topicId) async {
     ref.keepAlive();
-    final hidden = await ref.watch(hiddenForumAuthorIdsProvider.future);
+    final hiddenFuture = ref.watch(hiddenForumAuthorIdsProvider.future);
+    final visibilityFuture = ref.watch(contentVisibilityProvider.future);
+    final hidden = await hiddenFuture;
+    final visibility = await visibilityFuture;
     final batch = await ref.read(forumsRepositoryProvider).fetchReplies(
           topicId,
           limit: topicRepliesPageSize,
@@ -253,7 +257,7 @@ final topicRepliesFirstPageProvider =
         );
     ref.read(topicRepliesLivePatchesProvider.notifier).clear(topicId);
     return batch
-        .where((r) => r.authorId == null || !hidden.contains(r.authorId))
+        .where((r) => _replyVisible(r, hidden, visibility))
         .toList();
   },
 );
@@ -267,18 +271,29 @@ final topicRepliesStateProvider =
       ref.watch(topicRepliesLivePatchesProvider)[topicId] ??
       const TopicRepliesLivePatch();
 
+  final hidden = ref.watch(hiddenForumAuthorIdsProvider).asData?.value ?? {};
+  final visibility = ref.watch(contentVisibilityProvider).asData?.value;
+
+  List<ForumReply> visible(List<ForumReply> replies) {
+    final merged = applyLivePatches(replies, live);
+    return [
+      for (final reply in merged)
+        if (_replyVisible(reply, hidden, visibility)) reply,
+    ];
+  }
+
   return firstAsync.when(
     loading: () => TopicRepliesState(
-      replies: applyLivePatches(const [], live),
+      replies: visible(const []),
       hasMore: true,
       isLoading: true,
     ),
     error: (_, _) => TopicRepliesState(
-      replies: applyLivePatches(pagination.extra, live),
+      replies: visible(pagination.extra),
       hasMore: false,
     ),
     data: (first) => TopicRepliesState(
-      replies: applyLivePatches([...first, ...pagination.extra], live),
+      replies: visible([...first, ...pagination.extra]),
       hasMore: pagination.hasMore,
       isLoadingMore: pagination.loadingMore,
     ),
@@ -300,13 +315,14 @@ Future<void> loadMoreTopicReplies(WidgetRef ref, String topicId) async {
 
   try {
     final hidden = ref.read(hiddenForumAuthorIdsProvider).value ?? {};
+    final visibility = ref.read(contentVisibilityProvider).asData?.value;
     final batch = await ref.read(forumsRepositoryProvider).fetchReplies(
           topicId,
           limit: topicRepliesPageSize,
           offset: pagination.dbOffset,
         );
     final filtered = batch
-        .where((r) => r.authorId == null || !hidden.contains(r.authorId))
+        .where((r) => _replyVisible(r, hidden, visibility))
         .toList();
 
     paginationNotifier.patch(
@@ -324,6 +340,17 @@ Future<void> loadMoreTopicReplies(WidgetRef ref, String topicId) async {
       pagination.copyWith(loadingMore: false),
     );
   }
+}
+
+bool _replyVisible(
+  ForumReply reply,
+  Set<String> hiddenAuthorIds,
+  ContentVisibility? visibility,
+) {
+  final authorId = reply.authorId;
+  if (authorId != null && hiddenAuthorIds.contains(authorId)) return false;
+  if (visibility != null && visibility.hidesAuthor(authorId)) return false;
+  return true;
 }
 
 Future<void> refreshTopicRepliesFromRef(Ref ref, String topicId) async {
