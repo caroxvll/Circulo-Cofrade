@@ -7,6 +7,7 @@ import '../../core/widgets/cofradeo_skeleton.dart';
 import '../permissions/permissions_provider.dart';
 import '../profile/profile_provider.dart';
 import 'forums_provider.dart';
+import 'para_ti_pulse_provider.dart';
 import 'utils/forum_pillar_image_cache.dart';
 import 'utils/hermandad_local_assets.dart';
 import 'utils/topic_list_order.dart';
@@ -123,6 +124,10 @@ class _ForumsScreenState extends ConsumerState<ForumsScreen> {
 
   Future<void> _refreshForums(WidgetRef ref) async {
     invalidateForumPillarData(ref);
+    // Para ti guarda las publicaciones oficiales en memoria (keepAlive): sin esto,
+    // lo publicado desde la web de admin no aparece hasta reiniciar la app.
+    ref.invalidate(publishedEditorialPostsProvider);
+    ref.invalidate(paraTiRiverProvider);
     final pillars = await ref.read(forumPillarsProvider.future);
     final heroUrl = await ref.read(forumsListHeroImageProvider.future);
     if (!mounted) return;

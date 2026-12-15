@@ -33,6 +33,8 @@ export interface CalendarEventRow {
   endsAt: string | null;
   spanUntil: string | null;
   liveForceState: EventLiveForceState;
+  /** Tablón de hermandad enlazado (null = sin hermandad). */
+  hermandadTopicId: string | null;
   dayLabel: string | null;
   location: string | null;
   admissionLabel: string | null;
@@ -72,6 +74,11 @@ export interface CalendarEventInput {
   hermandadTopicId?: string | null;
   /** Solo en create: por defecto published (admin). */
   status?: CalendarEventStatus;
+  /**
+   * Solo en create. false = sin aviso push al crear/publicar (importación masiva).
+   * Sin indicar = lo de siempre (avisa). Necesita calendar_event_silent_import.sql.
+   */
+  notifyOnPublish?: boolean;
 }
 
 export interface CalendarEventListQuery {
@@ -80,6 +87,14 @@ export interface CalendarEventListQuery {
   search?: string;
   /** upcoming = desde hoy; past = antes de hoy; all = sin filtro fecha */
   range?: 'upcoming' | 'past' | 'all';
+  /** Solo eventos sin tablón de hermandad enlazado. */
+  withoutHermandad?: boolean;
+  /** Solo eventos de esta hermandad (id del tablón). */
+  hermandadTopicId?: string | null;
+  /** Solo eventos sin portada (cover_image_url vacía). */
+  withoutCover?: boolean;
+  /** Solo los eventos que ocupan ese día (yyyy-mm-dd), incluidos los de varios días. Ignora `range`. */
+  day?: string;
   limit?: number;
 }
 
@@ -108,6 +123,15 @@ export const CALENDAR_EVENT_TYPES: { value: CalendarEventType; label: string; ce
     },
     { value: 'evento', label: 'Eventos', cellLabel: 'Evento' },
   ];
+
+/**
+ * Cualquier tipo puede durar varios días seguidos («Último día» / span_until).
+ * Igual que `allowsDateSpan` en la app. Se deja como función por si algún tipo
+ * hubiera que excluirlo en el futuro.
+ */
+export function allowsDateSpan(_type: CalendarEventType | string): boolean {
+  return true;
+}
 
 export function eventTypeLabel(type: string | null | undefined): string {
   const hit = CALENDAR_EVENT_TYPES.find((t) => t.value === type);
@@ -182,4 +206,11 @@ export interface OrganizerLogo {
   organizerKey: string;
   displayLabel: string;
   logoUrl: string;
+}
+
+export interface ReusableEventCover {
+  url: string;
+  credit: string | null;
+  organizerLabel: string | null;
+  eventTitle: string;
 }

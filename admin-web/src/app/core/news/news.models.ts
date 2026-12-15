@@ -9,6 +9,12 @@ export const NOTICIAS_RELATED_OPTIONS: { id: string; label: string }[] = [
   { id: 'cultura', label: 'Cultura / Patrimonio' },
 ];
 
+/**
+ * Dónde sale la pieza: en el canal Noticias, o solo en «Para ti» de Comunidad
+ * como publicación oficial de Círculo Cofrade (forum_topics.is_editorial).
+ */
+export type NewsPlacement = 'noticias' | 'para_ti';
+
 export type NewsScheduleStatus = 'scheduled' | 'published' | 'cancelled';
 
 export interface NewsTopic {
@@ -23,6 +29,8 @@ export interface NewsTopic {
   createdAt: string;
   commentCount: number;
   newsGroupId: string | null;
+  /** true = publicación oficial que sale solo en «Para ti». */
+  isEditorial: boolean;
 }
 
 export interface ScheduledNews {

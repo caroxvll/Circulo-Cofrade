@@ -24,8 +24,11 @@ import '../../profile/profile_provider.dart';
 import '../../forums/hermandad_season_acts_provider.dart';
 import '../../forums/utils/hermandad_season_profile.dart';
 import '../calendar_provider.dart';
+import '../event_import_screen.dart';
 import '../data/calendar_repository.dart';
 import '../utils/calendar_event_utils.dart';
+import '../utils/event_import_parser.dart';
+import '../../forums/utils/hermandad_season_acts.dart' show organizerMatchScore;
 import 'organizer_picker_sheet.dart';
 
 Future<void> showEventComposeSheet(
@@ -231,12 +234,51 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
     _initialOrganizerKey = normalizeOrganizerKey(_organizerController.text);
 
     _organizerController.addListener(_onOrganizerChanged);
+    if (_organizerController.text.trim().isNotEmpty ||
+        (_hermandadTopicId?.trim().isNotEmpty ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadLocationSuggestions());
+      });
+    }
     _scheduleOrganizerShieldLookup();
   }
 
   String? _linkedOrganizerKey;
 
   var _linkingOrganizer = false;
+
+  /// Lugares usados antes por esta hermandad (para autorrellenar «Lugar»).
+  List<String> _locationSuggestions = const [];
+  int _locationRequest = 0;
+
+  Future<void> _loadLocationSuggestions() async {
+    final request = ++_locationRequest;
+    final organizer = _organizerController.text.trim();
+    var topicId = _hermandadTopicId?.trim();
+    if ((topicId == null || topicId.isEmpty) && organizer.length < 3) {
+      if (mounted && _locationSuggestions.isNotEmpty) {
+        setState(() => _locationSuggestions = const []);
+      }
+      return;
+    }
+    try {
+      final repo = ref.read(calendarRepositoryProvider);
+      if ((topicId == null || topicId.isEmpty) && organizer.length >= 3) {
+        topicId = await repo.findHermandadTopicIdForOrganizer(organizer);
+      }
+      final list = await repo.fetchRecentLocations(
+        organizer: organizer,
+        hermandadTopicId: topicId,
+        excludeEventId: widget.existing?.id,
+      );
+      if (!mounted || request != _locationRequest) return;
+      setState(() => _locationSuggestions = list);
+    } catch (_) {
+      if (mounted && request == _locationRequest) {
+        setState(() => _locationSuggestions = const []);
+      }
+    }
+  }
 
   void _onOrganizerChanged() {
     if (_linkingOrganizer) {
@@ -254,6 +296,7 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
     _organizerDebounce?.cancel();
     _organizerDebounce = Timer(const Duration(milliseconds: 420), () {
       unawaited(_tryLoadOrganizerShield());
+      unawaited(_loadLocationSuggestions());
     });
   }
 
@@ -805,6 +848,76 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
     });
   }
 
+  /// true = seguir guardando. Al editar no se mira si no cambian ni el día ni
+  /// la hermandad. Si la consulta falla, no se bloquea el guardado.
+  Future<bool> _confirmIfDuplicate({
+    required String title,
+    required String organizer,
+    required DateTime startDay,
+    required DateTime endDay,
+  }) async {
+    final existing = widget.existing;
+    if (existing != null) {
+      final local = existing.date.isUtc ? existing.date.toLocal() : existing.date;
+      final sameDay = DateTime(local.year, local.month, local.day) == startDay;
+      final sameOrganizer = normalizeOrganizerKey(existing.organizerLabel ?? '') ==
+          normalizeOrganizerKey(organizer);
+      if (sameDay && sameOrganizer) return true;
+    }
+    CalendarEvent? hit;
+    try {
+      final repo = ref.read(calendarRepositoryProvider);
+      var topicId = _hermandadTopicId?.trim();
+      if ((topicId == null || topicId.isEmpty) && organizer.length >= 3) {
+        topicId = await repo.findHermandadTopicIdForOrganizer(organizer);
+      }
+      final rows = await repo.fetchForDuplicateCheck(
+        startDay,
+        endDay.add(const Duration(days: 1)),
+      );
+      hit = findDuplicateEvent(
+        ImportDupCandidate(
+          title: title,
+          typeDb: _type.dbValue,
+          organizer: organizer,
+          hermandadTopicId: topicId,
+          startDay: startDay,
+          endDay: endDay,
+        ),
+        rows,
+        excludeId: existing?.id,
+        organizerScore: organizerMatchScore,
+      );
+    } catch (_) {
+      return true;
+    }
+    if (hit == null) return true;
+    if (!mounted) return false;
+    final found = hit;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Puede que ya exista'),
+        content: Text(
+          '${duplicateEventLabel(found)}\n\n'
+          '¿${_isEditing ? 'Guardar' : 'Crear'} igualmente?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.burgundy),
+            child: Text(_isEditing ? 'Guardar igualmente' : 'Crear igualmente'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
   Future<void> _submit() async {
     _hideEventComposeKeyboard();
     final title = _titleController.text.trim();
@@ -866,6 +979,17 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
 
     final user = ref.read(currentUserProvider);
     if (user == null) return;
+
+    // Aviso si ya hay un evento de la misma hermandad (o con título parecido) ese día.
+    if (!await _confirmIfDuplicate(
+      title: title,
+      organizer: organizer,
+      startDay: startDay,
+      endDay: spanUntil ?? startDay,
+    )) {
+      return;
+    }
+    if (!mounted) return;
 
     setState(() {
       _submitting = true;
@@ -1059,6 +1183,28 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
                     style: AppTypography.displaySmall(),
                   ),
                 ),
+                if (!_isEditing)
+                  TextButton.icon(
+                    onPressed: _submitting
+                        ? null
+                        : () {
+                            // Cierra la hoja y abre la carga múltiple (ChatGPT).
+                            final navigator = Navigator.of(context);
+                            _hideEventComposeKeyboard();
+                            navigator.pop();
+                            navigator.push(
+                              MaterialPageRoute<void>(
+                                fullscreenDialog: true,
+                                builder: (_) => const EventImportScreen(),
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.playlist_add, size: 18),
+                    label: const Text('Importar varios'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.burgundy,
+                    ),
+                  ),
                 IconButton(
                   onPressed: _submitting
                       ? null
@@ -1206,6 +1352,56 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
                 hintText: 'Parroquia, calle, templo…',
               ),
             ),
+            if (_locationSuggestions.isNotEmpty)
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _locationController,
+                builder: (context, value, _) {
+                  final current = value.text.trim().toLowerCase();
+                  final visible = _locationSuggestions
+                      .where((l) => l.toLowerCase() != current)
+                      .toList();
+                  if (visible.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Usado antes por esta hermandad:',
+                          style: AppTypography.labelSmall(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final loc in visible)
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.place_outlined,
+                                  size: 16,
+                                  color: AppColors.burgundy,
+                                ),
+                                label: Text(loc),
+                                onPressed: _submitting
+                                    ? null
+                                    : () {
+                                        _locationController.text = loc;
+                                        _locationController.selection =
+                                            TextSelection.collapsed(
+                                          offset: loc.length,
+                                        );
+                                      },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             const SizedBox(height: 12),
             TextField(
               controller: _admissionController,

@@ -7,21 +7,48 @@ import {
   CalendarEventRow,
   CalendarEventType,
   OrganizerLogo,
+  ReusableEventCover,
   SeasonPaso,
+  allowsDateSpan,
   eventTypeLabel,
   scheduleLabel,
 } from '../../core/events/events.models';
-import { EventsService } from '../../core/events/events.service';
+import {
+  EventsService,
+  HermandadBoardRef,
+  matchHermandadBoard,
+} from '../../core/events/events.service';
 import { ModerationService } from '../../core/moderation/moderation.service';
 import { formatDateTime, formatTimeAgo } from '../../core/utils/date';
+import { EventImportDialogComponent } from './event-import-dialog.component';
+import { normalizeText } from './event-import.parser';
+import { duplicateLabel, findDuplicate } from './event-import.duplicates';
 
 type EventsTab = 'calendar' | 'pending';
+
+interface MiniCalCell {
+  key: string;
+  day: number;
+  inMonth: boolean;
+  isToday: boolean;
+  count: number;
+}
+
+const MONTHS_ES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+function dayKey(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 type EventsRange = 'upcoming' | 'past' | 'all';
 
 @Component({
   selector: 'app-events-page',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, EventImportDialogComponent],
   templateUrl: './events.component.html',
   styleUrl: './events.component.scss',
 })
@@ -35,6 +62,106 @@ export class EventsPageComponent implements OnInit {
   readonly tab = signal<EventsTab>('calendar');
   readonly range = signal<EventsRange>('upcoming');
   readonly typeFilter = signal<CalendarEventType | 'all'>('all');
+  /** Filtro por hermandad (id del tablón) y recuento de sus eventos por tipo. */
+  readonly hermandadFilter = signal('');
+  readonly typeCounts = signal<Map<string, number>>(new Map());
+  readonly hermandadFilterName = computed(() => {
+    const id = this.hermandadFilter();
+    return id ? (this.boards().find((b) => b.id === id)?.name ?? 'Hermandad') : '';
+  });
+  /** Botones de tipo de la hermandad elegida: solo los tipos que tiene, en el orden habitual. */
+  readonly typeChips = computed(() => {
+    const counts = this.typeCounts();
+    return CALENDAR_EVENT_TYPES.filter((t) => (counts.get(t.value) ?? 0) > 0).map((t) => ({
+      value: t.value,
+      label: t.label,
+      count: counts.get(t.value) ?? 0,
+    }));
+  });
+  /** Buscador de hermandad: texto escrito, lista abierta y opción resaltada con el teclado. */
+  hermandadQuery = '';
+  readonly hermandadOpen = signal(false);
+  readonly hermandadActive = signal(0);
+  private readonly hermandadQueryTick = signal(0);
+  readonly hermandadMatches = computed(() => {
+    this.hermandadQueryTick();
+    const q = normalizeText(this.hermandadQuery);
+    const list = this.boards();
+    if (!q) return list.slice(0, 50);
+    // Primero las que empiezan por lo escrito; luego las que lo contienen en cualquier palabra.
+    const starts: HermandadBoardRef[] = [];
+    const contains: HermandadBoardRef[] = [];
+    for (const b of list) {
+      const name = normalizeText(b.name);
+      if (name.startsWith(q)) starts.push(b);
+      else if (name.includes(q) || normalizeText(b.title).includes(q)) contains.push(b);
+    }
+    return [...starts, ...contains].slice(0, 50);
+  });
+  readonly typeChipsTotal = computed(() => {
+    let total = 0;
+    for (const n of this.typeCounts().values()) total += n;
+    return total;
+  });
+  /** Filtro «Sin hermandad»: eventos sin tablón enlazado, para revisarlos uno a uno. */
+  readonly withoutHermandad = signal(false);
+  /** Filtro «Sin foto»: eventos sin portada, para subirla uno a uno. */
+  readonly withoutCover = signal(false);
+
+  /** Calendario lateral: mes visible, eventos por día y día elegido (filtra la lista). */
+  readonly calMonth = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  readonly dayCounts = signal<Map<string, number>>(new Map());
+  readonly selectedDay = signal<string | null>(null);
+  readonly weekDays = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  readonly calTitle = computed(() => {
+    const m = this.calMonth();
+    const name = MONTHS_ES[m.getMonth()];
+    return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${m.getFullYear()}`;
+  });
+  readonly calCells = computed<MiniCalCell[]>(() => {
+    const month = this.calMonth();
+    const counts = this.dayCounts();
+    const todayKey = dayKey(new Date());
+    // La semana empieza en lunes.
+    const offset = (month.getDay() + 6) % 7;
+    const start = new Date(month.getFullYear(), month.getMonth(), 1 - offset);
+    const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    const total = Math.ceil((offset + daysInMonth) / 7) * 7;
+    const cells: MiniCalCell[] = [];
+    for (let i = 0; i < total; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const key = dayKey(d);
+      const inMonth = d.getMonth() === month.getMonth();
+      cells.push({
+        key,
+        day: d.getDate(),
+        inMonth,
+        isToday: key === todayKey,
+        count: inMonth ? (counts.get(key) ?? 0) : 0,
+      });
+    }
+    return cells;
+  });
+  readonly monthTotal = computed(() => {
+    // Eventos distintos no se pueden sumar (los de varios días cuentan cada día): días con actos.
+    let days = 0;
+    for (const n of this.dayCounts().values()) if (n > 0) days++;
+    return days;
+  });
+  readonly selectedDayLabel = computed(() => {
+    const key = this.selectedDay();
+    if (!key) return '';
+    const [y, m, d] = key.split('-').map(Number);
+    const weekday = new Date(y, m - 1, d).toLocaleDateString('es-ES', { weekday: 'long' });
+    return `${weekday} ${d} de ${MONTHS_ES[m - 1]}${y !== new Date().getFullYear() ? ` de ${y}` : ''}`;
+  });
+  /** Tablones para elegir a mano en el formulario. */
+  readonly boards = signal<HermandadBoardRef[]>([]);
+  private boardsLoaded = false;
+  /** Lugares usados antes por la hermandad del formulario (para autorrellenar). */
+  readonly locationSuggestions = signal<string[]>([]);
+  private locationTimer: ReturnType<typeof setTimeout> | null = null;
+  private locationRequest = 0;
   readonly events = signal<CalendarEventRow[]>([]);
   readonly pending = signal<CalendarEventRow[]>([]);
   readonly pendingCount = signal(0);
@@ -46,10 +173,13 @@ export class EventsPageComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly busyId = signal<string | null>(null);
   readonly showForm = signal(false);
+  readonly showImport = signal(false);
   readonly editing = signal<CalendarEventRow | null>(null);
   readonly organizers = signal<OrganizerLogo[]>([]);
   readonly organizersLoading = signal(false);
   readonly selectedOrganizerKey = signal<string | null>(null);
+  readonly reusableCovers = signal<ReusableEventCover[]>([]);
+  readonly coversLoading = signal(false);
 
   search = '';
   organizerSearch = '';
@@ -70,6 +200,8 @@ export class EventsPageComponent implements OnInit {
   formPaso: SeasonPaso = 'ambos';
   formEnsayoN = 1;
   formWithRetranqueo = false;
+  /** '' = automático por el nombre del organizador · '__none__' = sin tablón · id = ese tablón. */
+  formHermandadTopicId = '';
 
   readonly pasoOpts: { id: SeasonPaso; label: string }[] = [
     { id: 'ambos', label: 'Ambos' },
@@ -87,6 +219,9 @@ export class EventsPageComponent implements OnInit {
   }
   get showRetranqueo(): boolean {
     return this.formType === 'muda';
+  }
+  get showSpanUntil(): boolean {
+    return allowsDateSpan(this.formType);
   }
 
   readonly eventTypes = CALENDAR_EVENT_TYPES;
@@ -134,6 +269,7 @@ export class EventsPageComponent implements OnInit {
       this.tab.set('pending');
     }
     void this.reload().then(() => this.openFromQuery());
+    void this.loadBoards();
   }
 
   private async openFromQuery(): Promise<void> {
@@ -168,12 +304,262 @@ export class EventsPageComponent implements OnInit {
 
   setRange(range: EventsRange): void {
     this.range.set(range);
+    this.selectedDay.set(null);
     void this.reloadCalendar();
+  }
+
+  /** Pulsar un día filtra la lista; pulsarlo otra vez lo quita. */
+  selectDay(cell: MiniCalCell): void {
+    if (this.selectedDay() === cell.key) {
+      this.clearDay();
+      return;
+    }
+    this.selectedDay.set(cell.key);
+    if (!cell.inMonth) {
+      const [y, m] = cell.key.split('-').map(Number);
+      this.calMonth.set(new Date(y, m - 1, 1));
+    }
+    void this.reloadCalendar();
+  }
+
+  clearDay(): void {
+    this.selectedDay.set(null);
+    void this.reloadCalendar();
+  }
+
+  shiftMonth(delta: number): void {
+    const m = this.calMonth();
+    this.calMonth.set(new Date(m.getFullYear(), m.getMonth() + delta, 1));
+    void this.reloadDayCounts();
+  }
+
+  goToToday(): void {
+    const now = new Date();
+    this.calMonth.set(new Date(now.getFullYear(), now.getMonth(), 1));
+    this.selectedDay.set(dayKey(now));
+    void this.reloadCalendar();
+  }
+
+  private listFilters() {
+    return {
+      status: 'published' as const,
+      eventType: this.typeFilter(),
+      withoutHermandad: this.withoutHermandad(),
+      hermandadTopicId: this.hermandadFilter() || null,
+      withoutCover: this.withoutCover(),
+      search: this.search,
+    };
+  }
+
+  onHermandadQuery(value: string): void {
+    this.hermandadQuery = value;
+    this.hermandadQueryTick.update((n) => n + 1);
+    this.hermandadActive.set(0);
+    this.hermandadOpen.set(true);
+    // Borrar el texto quita el filtro.
+    if (!value.trim() && this.hermandadFilter()) this.setHermandadFilter('');
+  }
+
+  openHermandadList(): void {
+    this.hermandadActive.set(0);
+    this.hermandadOpen.set(true);
+  }
+
+  /** Se cierra con un pequeño margen para que el clic en una opción llegue antes. */
+  closeHermandadList(): void {
+    setTimeout(() => {
+      this.hermandadOpen.set(false);
+      // Si se dejó texto a medias, vuelve a mostrar la hermandad elegida (o nada).
+      this.hermandadQuery = this.hermandadFilterName();
+      this.hermandadQueryTick.update((n) => n + 1);
+    }, 150);
+  }
+
+  pickHermandad(board: HermandadBoardRef): void {
+    this.hermandadOpen.set(false);
+    this.setHermandadFilter(board.id);
+  }
+
+  onHermandadKey(event: KeyboardEvent): void {
+    const matches = this.hermandadMatches();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.hermandadOpen.set(true);
+      this.hermandadActive.update((i) => Math.min(i + 1, matches.length - 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.hermandadActive.update((i) => Math.max(i - 1, 0));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const hit = matches[this.hermandadActive()];
+      if (this.hermandadOpen() && hit) this.pickHermandad(hit);
+    } else if (event.key === 'Escape') {
+      this.hermandadOpen.set(false);
+      (event.target as HTMLInputElement).blur();
+    }
+  }
+
+  setHermandadFilter(id: string): void {
+    this.hermandadFilter.set(id);
+    this.hermandadQuery = id ? (this.boards().find((b) => b.id === id)?.name ?? '') : '';
+    this.hermandadQueryTick.update((n) => n + 1);
+    if (id) this.withoutHermandad.set(false);
+    // Al cambiar de hermandad se vuelve a «todos los tipos» para ver qué tiene.
+    this.typeFilter.set('all');
+    void this.reloadCalendar();
+  }
+
+  private async reloadTypeCounts(): Promise<void> {
+    if (!this.hermandadFilter()) {
+      this.typeCounts.set(new Map());
+      return;
+    }
+    try {
+      this.typeCounts.set(
+        await this.eventsApi.countEventsByType({
+          ...this.listFilters(),
+          range: this.range(),
+          day: this.selectedDay() ?? undefined,
+        }),
+      );
+    } catch {
+      this.typeCounts.set(new Map());
+    }
+  }
+
+  async reloadDayCounts(): Promise<void> {
+    try {
+      this.dayCounts.set(await this.eventsApi.countEventsByDay(this.calMonth(), this.listFilters()));
+    } catch {
+      this.dayCounts.set(new Map());
+    }
   }
 
   setTypeFilter(value: CalendarEventType | 'all'): void {
     this.typeFilter.set(value);
     void this.reloadCalendar();
+  }
+
+  toggleWithoutHermandad(): void {
+    this.withoutHermandad.update((v) => !v);
+    if (this.withoutHermandad()) {
+      this.hermandadFilter.set('');
+      this.typeCounts.set(new Map());
+    }
+    void this.reloadCalendar();
+  }
+
+  toggleWithoutCover(): void {
+    this.withoutCover.update((v) => !v);
+    void this.reloadCalendar();
+  }
+
+  private async loadBoards(): Promise<void> {
+    if (this.boardsLoaded) return;
+    try {
+      const boards = await this.eventsApi.listHermandadBoards();
+      this.boards.set([...boards].sort((a, b) => a.name.localeCompare(b.name, 'es')));
+      this.boardsLoaded = true;
+    } catch {
+      this.boards.set([]);
+    }
+  }
+
+  onBoardPicked(id: string): void {
+    this.formHermandadTopicId = id;
+    const board = this.boards().find((b) => b.id === id);
+    if (board && !this.formOrganizer.trim()) {
+      this.formOrganizer = board.name;
+      this.syncSelectedOrganizerKey();
+    }
+    this.scheduleLocationSuggestions();
+  }
+
+  /**
+   * Evento ya existente el mismo día de la misma hermandad o con título parecido.
+   * Al editar no se mira si no cambian ni el día ni la hermandad. Si falla la
+   * consulta no se bloquea el guardado.
+   */
+  private async findManualDuplicate(title: string): Promise<string | null> {
+    const day = this.formStartsAtLocal.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    const span = this.showSpanUntil ? this.formSpanUntil.trim() : '';
+    const endDay = span && span > day ? span : day;
+    const organizer = this.formOrganizer.trim();
+    const picked = this.formHermandadTopicId;
+    let topicId: string | null = picked && picked !== '__none__' ? picked : null;
+    if (!topicId && picked !== '__none__' && organizer.length >= 3) {
+      await this.loadBoards();
+      topicId = matchHermandadBoard(organizer, this.boards())?.id ?? null;
+    }
+    const editing = this.editing();
+    if (editing) {
+      const sameDay = editing.startsAt && new Date(editing.startsAt).toDateString() === new Date(`${day}T12:00`).toDateString();
+      const sameHermandad =
+        (editing.hermandadTopicId ?? null) === topicId &&
+        normalizeText(editing.organizerLabel ?? '') === normalizeText(organizer);
+      if (sameDay && sameHermandad) return null;
+    }
+    try {
+      const existing = (await this.eventsApi.listEventsForDuplicateCheck(day, endDay)).filter(
+        (e) => e.id !== editing?.id,
+      );
+      const hit = findDuplicate(
+        {
+          title,
+          eventType: this.formType,
+          organizer,
+          hermandadTopicId: topicId,
+          startDay: day,
+          endDay,
+        },
+        existing,
+      );
+      return hit ? duplicateLabel(hit) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Busca (con una pequeña espera) los lugares que ya usó esta hermandad. */
+  scheduleLocationSuggestions(delay = 400): void {
+    if (this.locationTimer) clearTimeout(this.locationTimer);
+    this.locationTimer = setTimeout(() => void this.loadLocationSuggestions(), delay);
+  }
+
+  private async loadLocationSuggestions(): Promise<void> {
+    const request = ++this.locationRequest;
+    const organizer = this.formOrganizer.trim();
+    const picked = this.formHermandadTopicId;
+    let topicId: string | null = picked && picked !== '__none__' ? picked : null;
+    if (!topicId && picked !== '__none__' && organizer.length >= 3) {
+      await this.loadBoards();
+      topicId = matchHermandadBoard(organizer, this.boards())?.id ?? null;
+    }
+    if (!topicId && organizer.length < 3) {
+      this.locationSuggestions.set([]);
+      return;
+    }
+    try {
+      const list = await this.eventsApi.suggestLocations({
+        organizer,
+        hermandadTopicId: topicId,
+        excludeEventId: this.editing()?.id ?? null,
+      });
+      if (request === this.locationRequest) this.locationSuggestions.set(list);
+    } catch {
+      if (request === this.locationRequest) this.locationSuggestions.set([]);
+    }
+  }
+
+  /** Sugerencias que no coinciden ya con lo escrito en «Lugar». */
+  visibleLocationSuggestions(): string[] {
+    const current = this.formLocation.trim().toLowerCase();
+    return this.locationSuggestions().filter((l) => l.toLowerCase() !== current);
+  }
+
+  useLocation(location: string): void {
+    this.formLocation = location;
   }
 
   async reload(): Promise<void> {
@@ -194,13 +580,16 @@ export class EventsPageComponent implements OnInit {
   }
 
   async reloadCalendar(): Promise<void> {
-    const rows = await this.eventsApi.listEvents({
-      status: 'published',
-      range: this.range(),
-      eventType: this.typeFilter(),
-      search: this.search,
-      limit: 150,
-    });
+    const [rows] = await Promise.all([
+      this.eventsApi.listEvents({
+        ...this.listFilters(),
+        range: this.range(),
+        day: this.selectedDay() ?? undefined,
+        limit: 150,
+      }),
+      this.reloadDayCounts(),
+      this.reloadTypeCounts(),
+    ]);
     this.events.set(rows);
   }
 
@@ -248,6 +637,8 @@ export class EventsPageComponent implements OnInit {
     );
     this.showForm.set(true);
     void this.reloadOrganizers();
+    void this.reloadReusableCovers();
+    void this.loadBoards();
   }
 
   openEdit(event: CalendarEventRow): void {
@@ -276,8 +667,16 @@ export class EventsPageComponent implements OnInit {
     this.formPaso = event.paso ?? 'ambos';
     this.formEnsayoN = event.seasonN ?? 1;
     this.formWithRetranqueo = event.withRetranqueo === true;
+    this.formHermandadTopicId = event.hermandadTopicId ?? '';
     this.showForm.set(true);
+    void this.loadBoards();
+    this.scheduleLocationSuggestions(0);
     void this.reloadOrganizers(event.organizerLabel ?? '');
+    void this.reloadReusableCovers();
+  }
+
+  onImported(): void {
+    void this.reload();
   }
 
   closeForm(): void {
@@ -307,12 +706,55 @@ export class EventsPageComponent implements OnInit {
     void this.reloadOrganizers();
   }
 
+  async reloadReusableCovers(): Promise<void> {
+    this.coversLoading.set(true);
+    try {
+      this.reusableCovers.set(await this.eventsApi.listReusableCovers());
+    } catch (err) {
+      this.error.set(
+        err instanceof Error ? err.message : 'No se pudo cargar la biblioteca de portadas',
+      );
+    } finally {
+      this.coversLoading.set(false);
+    }
+  }
+
+  reusableCoversForForm(): ReusableEventCover[] {
+    const organizer = this.formOrganizer.trim().toLowerCase();
+    return [...this.reusableCovers()]
+      .sort((a, b) => {
+        const aMatch = organizer && a.organizerLabel?.trim().toLowerCase() === organizer;
+        const bMatch = organizer && b.organizerLabel?.trim().toLowerCase() === organizer;
+        return Number(bMatch) - Number(aMatch);
+      })
+      .slice(0, 12);
+  }
+
+  pickReusableCover(cover: ReusableEventCover): void {
+    this.formCoverUrl = cover.url;
+    this.formCoverCredit = cover.credit ?? '';
+  }
+
+  creditSuggestions(): string[] {
+    const organizer = this.formOrganizer.trim();
+    const values = [
+      organizer ? `Archivo de ${organizer}` : '',
+      'Archivo de la Hermandad',
+      'Fotografía cedida por la Hermandad',
+      'Archivo Cofradeo',
+      'Dominio público',
+      ...this.reusableCovers().map((cover) => cover.credit ?? ''),
+    ];
+    return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+  }
+
   pickOrganizer(item: OrganizerLogo): void {
     this.formOrganizer = item.displayLabel || item.organizerKey;
     if (item.logoUrl) {
       this.formIconUrl = item.logoUrl;
     }
     this.selectedOrganizerKey.set(item.organizerKey);
+    this.scheduleLocationSuggestions(0);
   }
 
   async removeOrganizerFromLibrary(
@@ -341,6 +783,7 @@ export class EventsPageComponent implements OnInit {
 
   onOrganizerTyped(): void {
     this.syncSelectedOrganizerKey();
+    this.scheduleLocationSuggestions();
   }
 
   private resetFormFields(): void {
@@ -361,6 +804,8 @@ export class EventsPageComponent implements OnInit {
     this.formPaso = 'ambos';
     this.formEnsayoN = 1;
     this.formWithRetranqueo = false;
+    this.formHermandadTopicId = '';
+    this.locationSuggestions.set([]);
     this.organizerSearch = '';
     this.selectedOrganizerKey.set(null);
   }
@@ -405,6 +850,12 @@ export class EventsPageComponent implements OnInit {
       return;
     }
 
+    // Aviso si ya hay un evento de la misma hermandad (o con título parecido) ese día.
+    const dup = await this.findManualDuplicate(title);
+    if (dup && !confirm(`${dup}\n\n¿${this.editing() ? 'Guardar' : 'Crear'} igualmente?`)) {
+      return;
+    }
+
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -437,10 +888,7 @@ export class EventsPageComponent implements OnInit {
         endsAt: this.formEndsAtLocal.trim()
           ? fromDatetimeLocalValue(this.formEndsAtLocal)
           : null,
-        spanUntil:
-          this.formType === 'besamanos' || this.formType === 'besapies'
-            ? this.formSpanUntil.trim() || null
-            : null,
+        spanUntil: allowsDateSpan(this.formType) ? this.formSpanUntil.trim() || null : null,
         location: this.formLocation,
         admissionLabel: this.formAdmission.trim() || null,
         timeSlots: this.slotsFromForm(),
@@ -451,6 +899,10 @@ export class EventsPageComponent implements OnInit {
         paso: this.formPaso,
         seasonN: this.formType === 'ensayo' ? this.formEnsayoN : null,
         withRetranqueo: this.formType === 'muda' && this.formWithRetranqueo,
+        hermandadTopicId:
+          this.formHermandadTopicId === '__none__'
+            ? null
+            : this.formHermandadTopicId || undefined,
         status: 'published' as const,
       };
       const editing = this.editing();
@@ -504,6 +956,7 @@ export class EventsPageComponent implements OnInit {
 
   clearCover(): void {
     this.formCoverUrl = '';
+    this.formCoverCredit = '';
   }
 
   clearIcon(): void {

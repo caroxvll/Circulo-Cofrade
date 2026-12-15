@@ -12,9 +12,19 @@
       <button type="button" class="btn btn-soft" (click)="reload()" [disabled]="loading()">
         Actualizar
       </button>
+      <button type="button" class="btn btn-soft" (click)="showImport.set(true)">
+        Importar eventos
+      </button>
       <button type="button" class="btn btn-primary" (click)="openCreate()">Nuevo evento</button>
     </div>
   </header>
+
+  @if (showImport()) {
+    <app-event-import-dialog
+      (closed)="showImport.set(false)"
+      (imported)="onImported()"
+    />
+  }
 
   <div class="tabs">
     <button type="button" class="tab" [class.active]="tab() === 'calendar'" (click)="setTab('calendar')">
@@ -64,22 +74,138 @@
           <option [value]="type.value">{{ type.label }}</option>
         }
       </select>
+      <div class="hermandad-combo" [class.has-value]="!!hermandadFilter()">
+        <input
+          type="text"
+          role="combobox"
+          autocomplete="off"
+          [attr.aria-expanded]="hermandadOpen()"
+          [ngModel]="hermandadQuery"
+          (ngModelChange)="onHermandadQuery($event)"
+          (focus)="openHermandadList()"
+          (blur)="closeHermandadList()"
+          (keydown)="onHermandadKey($event)"
+          placeholder="Todas las hermandades"
+          title="Escribe para buscar una hermandad"
+        />
+        @if (hermandadFilter()) {
+          <button
+            type="button"
+            class="combo-clear"
+            (mousedown)="$event.preventDefault()"
+            (click)="setHermandadFilter('')"
+            aria-label="Quitar hermandad"
+          >
+            ×
+          </button>
+        }
+        @if (hermandadOpen()) {
+          <ul class="combo-list" role="listbox">
+            @for (b of hermandadMatches(); track b.id; let i = $index) {
+              <li
+                role="option"
+                [class.active]="i === hermandadActive()"
+                [class.selected]="b.id === hermandadFilter()"
+                (mousedown)="$event.preventDefault(); pickHermandad(b)"
+                (mouseenter)="hermandadActive.set(i)"
+              >
+                {{ b.name }}
+              </li>
+            } @empty {
+              <li class="combo-empty">Ninguna hermandad con ese nombre</li>
+            }
+          </ul>
+        }
+      </div>
       <div class="range-chips">
-        <button type="button" class="chip" [class.active]="range() === 'upcoming'" (click)="setRange('upcoming')">
+        <button type="button" class="chip" [class.active]="!selectedDay() && range() === 'upcoming'" (click)="setRange('upcoming')">
           Próximos
         </button>
-        <button type="button" class="chip" [class.active]="range() === 'past'" (click)="setRange('past')">
+        <button type="button" class="chip" [class.active]="!selectedDay() && range() === 'past'" (click)="setRange('past')">
           Pasados
         </button>
-        <button type="button" class="chip" [class.active]="range() === 'all'" (click)="setRange('all')">
+        <button type="button" class="chip" [class.active]="!selectedDay() && range() === 'all'" (click)="setRange('all')">
           Todos
         </button>
       </div>
+      <button
+        type="button"
+        class="chip"
+        [class.active]="withoutHermandad()"
+        (click)="toggleWithoutHermandad()"
+        title="Eventos sin tablón de hermandad enlazado"
+      >
+        Sin hermandad
+      </button>
+      <button
+        type="button"
+        class="chip"
+        [class.active]="withoutCover()"
+        (click)="toggleWithoutCover()"
+        title="Eventos sin foto de portada"
+      >
+        Sin foto
+      </button>
       <button type="button" class="btn btn-soft" (click)="searchCalendar()" [disabled]="loading()">
         Buscar
       </button>
     </div>
+    @if (hermandadFilter()) {
+      <div class="hermandad-panel">
+        <div class="hermandad-panel-head">
+          <strong>{{ hermandadFilterName() }}</strong>
+          <button type="button" class="btn btn-ghost" (click)="setHermandadFilter('')">
+            Quitar hermandad
+          </button>
+        </div>
+        <div class="range-chips">
+          <button
+            type="button"
+            class="chip"
+            [class.active]="typeFilter() === 'all'"
+            (click)="setTypeFilter('all')"
+          >
+            Todos · {{ typeChipsTotal() }}
+          </button>
+          @for (chip of typeChips(); track chip.value) {
+            <button
+              type="button"
+              class="chip"
+              [class.active]="typeFilter() === chip.value"
+              (click)="setTypeFilter(chip.value)"
+            >
+              {{ chip.label }} · {{ chip.count }}
+            </button>
+          }
+        </div>
+        @if (typeChipsTotal() === 0) {
+          <p class="filter-hint">
+            Esta hermandad no tiene eventos con estos filtros. Prueba «Todos» en lugar de «Próximos».
+          </p>
+        }
+      </div>
+    }
+    @if (withoutHermandad()) {
+      <p class="filter-hint">
+        Eventos sin tablón de hermandad. Pulsa «Editar», elige el tablón en «Tablón de hermandad»
+        y guarda: el evento desaparece de esta lista.
+      </p>
+    }
+    @if (withoutCover()) {
+      <p class="filter-hint">
+        Eventos sin foto de portada. Pulsa «Editar», sube la portada (o reutiliza una de la
+        biblioteca) y guarda: el evento desaparece de esta lista.
+      </p>
+    }
 
+    <div class="events-layout">
+    <div class="events-col">
+    @if (selectedDay()) {
+      <div class="day-banner">
+        <span>Eventos del <strong>{{ selectedDayLabel() }}</strong> · {{ events().length }}</span>
+        <button type="button" class="btn btn-ghost" (click)="clearDay()">Quitar día</button>
+      </div>
+    }
     @if (loading()) {
       <div class="state-box">Cargando calendario…</div>
     } @else if (events().length === 0) {
@@ -99,6 +225,12 @@
               <div class="event-body">
                 <div class="event-kicker">
                   <span class="type-pill">{{ typeLabel(event.eventType) }}</span>
+                  @if (!event.hermandadTopicId) {
+                    <span class="type-pill no-board">Sin hermandad</span>
+                  }
+                  @if (!event.coverImageUrl) {
+                    <span class="type-pill no-board">Sin foto</span>
+                  }
                   @if (event.admissionLabel) {
                     <span class="type-pill">Entrada · {{ event.admissionLabel }}</span>
                   }
@@ -168,6 +300,45 @@
         }
       </div>
     }
+    </div>
+
+    <aside class="mini-cal">
+      <div class="mini-cal-head">
+        <button type="button" class="mini-cal-nav" (click)="shiftMonth(-1)" aria-label="Mes anterior">‹</button>
+        <strong>{{ calTitle() }}</strong>
+        <button type="button" class="mini-cal-nav" (click)="shiftMonth(1)" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="mini-cal-grid">
+        @for (w of weekDays; track $index) {
+          <span class="mini-cal-weekday">{{ w }}</span>
+        }
+        @for (cell of calCells(); track cell.key) {
+          <button
+            type="button"
+            class="mini-cal-day"
+            [class.out]="!cell.inMonth"
+            [class.today]="cell.isToday"
+            [class.has]="cell.count > 0"
+            [class.selected]="selectedDay() === cell.key"
+            (click)="selectDay(cell)"
+            [title]="cell.count ? cell.count + ' evento' + (cell.count === 1 ? '' : 's') : 'Sin eventos'"
+          >
+            <span class="n">{{ cell.day }}</span>
+            @if (cell.count > 0) {
+              <span class="c">{{ cell.count }}</span>
+            }
+          </button>
+        }
+      </div>
+      <div class="mini-cal-foot">
+        <span>{{ monthTotal() }} día{{ monthTotal() === 1 ? '' : 's' }} con actos</span>
+        <button type="button" class="btn btn-ghost" (click)="goToToday()">Hoy</button>
+      </div>
+      <p class="mini-cal-hint">
+        Pulsa un día para ver solo sus eventos. El número cuenta los eventos con los filtros de arriba.
+      </p>
+    </aside>
+    </div>
   }
 
   @if (tab() === 'pending') {
@@ -326,13 +497,13 @@
         Si dejas el fin vacío, la app usa la duración por defecto (procesión/ensayo/iguala 4 h).
         En lluvia o fin anticipado usa «Cerrar live» en la lista.
       </p>
-      @if (formType === 'besamanos' || formType === 'besapies') {
+      @if (showSpanUntil) {
         <label>
           Último día
           <input type="date" [(ngModel)]="formSpanUntil" />
         </label>
         <p class="form-hint">
-          Si el besamanos o el besapiés dura varios días, indica el último. El calendario lo marca con una barra desde el día de inicio. Vacío = un solo día.
+          Si dura varios días (besamanos, quinario, triduo, novena…), indica el último. El calendario lo marca con una barra desde el día de inicio. Vacío = un solo día.
         </p>
       }
 
@@ -364,6 +535,16 @@
         <label>
           Lugar
           <input [(ngModel)]="formLocation" maxlength="160" placeholder="Calle, templo…" />
+          @if (visibleLocationSuggestions().length) {
+            <span class="location-suggest">
+              <span class="location-suggest-label">Usado antes por esta hermandad:</span>
+              @for (loc of visibleLocationSuggestions(); track loc) {
+                <button type="button" class="chip location-chip" (click)="useLocation(loc)">
+                  {{ loc }}
+                </button>
+              }
+            </span>
+          }
         </label>
         <label>
           Entrada
@@ -453,6 +634,17 @@
             placeholder="Nombre del organizador / hermandad"
           />
         </label>
+
+        <label>
+          Tablón de hermandad
+          <select [ngModel]="formHermandadTopicId" (ngModelChange)="onBoardPicked($event)">
+            <option value="">Automático (según el nombre del organizador)</option>
+            <option value="__none__">Sin tablón</option>
+            @for (b of boards(); track b.id) {
+              <option [value]="b.id">{{ b.title }}</option>
+            }
+          </select>
+        </label>
       </div>
 
       <div class="media-grid">
@@ -473,6 +665,25 @@
               (change)="onUpload('cover', $event)"
             />
           </label>
+          @if (coversLoading()) {
+            <p class="media-hint">Cargando portadas anteriores…</p>
+          } @else if (reusableCoversForForm().length) {
+            <span class="reuse-label">Reutilizar una portada</span>
+            <div class="cover-library">
+              @for (cover of reusableCoversForForm(); track cover.url) {
+                <button
+                  type="button"
+                  class="cover-option"
+                  [class.active]="formCoverUrl === cover.url"
+                  [title]="cover.eventTitle"
+                  (click)="pickReusableCover(cover)"
+                >
+                  <img [src]="cover.url" alt="" />
+                  <span>{{ cover.organizerLabel || cover.eventTitle }}</span>
+                </button>
+              }
+            </div>
+          }
           @if (formCoverUrl) {
             <button type="button" class="btn btn-ghost" (click)="clearCover()">Quitar</button>
           }
@@ -484,9 +695,15 @@
             Origen de la imagen
             <input
               [(ngModel)]="formCoverCredit"
+              list="event-credit-suggestions"
               maxlength="160"
               placeholder="Archivo de la hermandad, fotógrafo, web…"
             />
+            <datalist id="event-credit-suggestions">
+              @for (credit of creditSuggestions(); track credit) {
+                <option [value]="credit"></option>
+              }
+            </datalist>
           </label>
         </div>
 

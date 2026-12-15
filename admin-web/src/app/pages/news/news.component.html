@@ -84,6 +84,82 @@
             </div>
           }
 
+          <div class="ai-block" [class.open]="showAi()">
+            <button type="button" class="ai-toggle" (click)="toggleAi()">
+              ✨ Redactar con ChatGPT
+              <span>{{ showAi() ? 'Ocultar' : 'Abrir' }}</span>
+            </button>
+            @if (showAi()) {
+              <ol class="ai-steps">
+                <li>
+                  <button type="button" class="btn btn-soft" (click)="copyNewsPrompt()">
+                    {{ aiCopyState() === 'copied' ? '✓ Instrucciones copiadas' : 'Copiar instrucciones' }}
+                  </button>
+                  Llevan el estilo de Cofradeo, las etiquetas y los nombres de las hermandades.
+                </li>
+                <li>En ChatGPT, pega las instrucciones y añade la fuente: comunicado, cartel, texto de redes…</li>
+                <li>Pega aquí su respuesta y pulsa «Rellenar noticia».</li>
+              </ol>
+              @if (aiCopyState() === 'manual') {
+                <label>
+                  <span>No he podido copiar automáticamente. Selecciona y copia este texto:</span>
+                  <textarea rows="5" readonly [value]="aiManualPrompt()"></textarea>
+                </label>
+              }
+              <textarea
+                class="ai-paste"
+                rows="5"
+                [(ngModel)]="aiText"
+                name="aiText"
+                placeholder="Respuesta de ChatGPT (JSON o texto)"
+              ></textarea>
+              <div class="ai-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="applyAi()"
+                  [disabled]="!aiText.trim()"
+                >
+                  Rellenar noticia
+                </button>
+              </div>
+            }
+            @if (aiNote()) {
+              <p class="ai-note">{{ aiNote() }}</p>
+            }
+            @if (aiQueue().length > 1) {
+              <div class="ai-queue">
+                <div class="ai-queue-head">
+                  <strong>Noticias de ChatGPT · {{ aiDone().size }}/{{ aiQueue().length }} hechas</strong>
+                  <span>
+                    @if (aiCurrent() >= 0) {
+                      <button type="button" class="btn btn-ghost" (click)="skipQueued()">Saltar esta</button>
+                    }
+                    <button type="button" class="btn btn-ghost" (click)="clearQueue()">Cerrar lista</button>
+                  </span>
+                </div>
+                <ol>
+                  @for (item of aiQueue(); track $index) {
+                    @let state = queueState($index);
+                    <li [class]="'q-' + state">
+                      <span class="q-title">{{ item.title || '(sin título)' }}</span>
+                      @switch (state) {
+                        @case ('done') { <span class="q-pill ok">Hecha</span> }
+                        @case ('skipped') {
+                          <button type="button" class="btn btn-ghost" (click)="loadQueued($index)">Recuperar</button>
+                        }
+                        @case ('current') { <span class="q-pill">En el formulario</span> }
+                        @default {
+                          <button type="button" class="btn btn-ghost" (click)="loadQueued($index)">Cargar</button>
+                        }
+                      }
+                    </li>
+                  }
+                </ol>
+              </div>
+            }
+          </div>
+
           <label>
             <span>Título</span>
             <input
@@ -165,7 +241,37 @@
             </p>
           </div>
 
+          <div class="placement-block">
+            <span class="field-label">¿Dónde sale?</span>
+            <div class="placement-options">
+              <button
+                type="button"
+                class="placement-option"
+                [class.active]="placement === 'noticias'"
+                [disabled]="isEditing()"
+                (click)="setPlacement('noticias')"
+              >
+                <strong>Noticias</strong>
+                <span>En el canal Noticias, con su etiqueta. Se puede programar.</span>
+              </button>
+              <button
+                type="button"
+                class="placement-option"
+                [class.active]="placement === 'para_ti'"
+                [disabled]="isEditing()"
+                (click)="setPlacement('para_ti')"
+              >
+                <strong>Solo en Para ti</strong>
+                <span>Publicación oficial de Círculo Cofrade en «Para ti» de Comunidad. No sale en Noticias.</span>
+              </button>
+            </div>
+            @if (isEditing()) {
+              <p class="hint">El destino no se puede cambiar al editar una pieza ya publicada.</p>
+            }
+          </div>
+
           <div class="compose-row">
+            @if (placement === 'noticias') {
             <label>
               <span>Tipo de noticia (opcional)</span>
               <select
@@ -179,8 +285,9 @@
                 }
               </select>
             </label>
+            }
 
-            @if (!editingTopicId) {
+            @if (!editingTopicId && placement === 'noticias') {
               <label class="schedule-toggle">
                 <input
                   type="checkbox"
@@ -218,12 +325,46 @@
                   (change)="onCoverSelected($event)"
                 />
               </label>
+              <button type="button" class="btn btn-soft" (click)="toggleCrestPicker()">
+                Usar escudo de hermandad
+              </button>
+              @if (suggestedCrest(); as crest) {
+                @if (coverImageUrl !== crest.logoUrl) {
+                  <button type="button" class="btn btn-ghost crest-quick" (click)="useCrest(crest)">
+                    <img [src]="crest.logoUrl" alt="" />
+                    Escudo de {{ crest.displayLabel }}
+                  </button>
+                }
+              }
               @if (coverImageUrl) {
                 <button type="button" class="btn btn-ghost" (click)="clearCover()">
                   Quitar
                 </button>
               }
             </div>
+            @if (coverImageUrl) {
+              <img class="cover-thumb" [src]="coverImageUrl" alt="Portada" />
+            }
+            @if (crestPickerOpen()) {
+              <div class="crest-picker">
+                <input
+                  type="search"
+                  [(ngModel)]="crestQuery"
+                  name="crestQuery"
+                  placeholder="Buscar hermandad…"
+                />
+                <div class="crest-grid">
+                  @for (crest of filteredCrests(); track crest.organizerKey) {
+                    <button type="button" class="crest-item" (click)="useCrest(crest)">
+                      <img [src]="crest.logoUrl" alt="" />
+                      <span>{{ crest.displayLabel }}</span>
+                    </button>
+                  } @empty {
+                    <p class="hint">No hay escudos con ese nombre en la biblioteca.</p>
+                  }
+                </div>
+              </div>
+            }
           </div>
 
           <div class="compose-actions">
@@ -251,7 +392,9 @@
                       ? 'Guardar programación'
                       : scheduleMode
                         ? 'Programar noticia'
-                        : 'Publicar ahora'
+                        : placement === 'para_ti'
+                          ? 'Publicar en Para ti'
+                          : 'Publicar ahora'
               }}
             </button>
           </div>
@@ -266,7 +409,7 @@
                 <div class="phone-screen">
                   <header class="phone-appbar">
                     <span class="back">‹</span>
-                    <strong>Noticias</strong>
+                    <strong>{{ placement === 'para_ti' ? 'Para ti' : 'Noticias' }}</strong>
                     <span class="spacer"></span>
                   </header>
                   <div class="phone-scroll">
@@ -334,7 +477,11 @@
                   <span class="pill" [attr.data-status]="item.status">
                     {{ statusLabel(item.status) }}
                   </span>
-                  <span class="pill soft">{{ relatedLabel(item.relatedForumId) }}</span>
+                  @if (item.isEditorial) {
+                    <span class="pill para-ti">Solo Para ti</span>
+                  } @else {
+                    <span class="pill soft">{{ relatedLabel(item.relatedForumId) }}</span>
+                  }
                   @if (item.newsGroupId) {
                     <span class="pill ok">carrusel</span>
                   }

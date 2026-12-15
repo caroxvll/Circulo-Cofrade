@@ -1,0 +1,16 @@
+<section class="page usage-page">
+  <header class="hero"><div class="hero-copy"><p class="eyebrow">Plataforma</p><h1>Consumo y salud</h1><p class="lead">Cuotas de base de datos y almacenamiento de Cofradeo.</p></div><button class="refresh" (click)="refresh()" [disabled]="loading()">{{ loading() ? 'Actualizando…' : 'Actualizar' }}</button></header>
+  @if (loading() && !usage()) { <div class="notice">Consultando métricas de Supabase…</div> }
+  @if (error()) { <div class="notice error">{{ error() }}</div> }
+  @if (usage(); as data) {
+    @if (!data.configured) { <div class="notice">{{ data.message || 'Falta configurar el acceso de lectura a métricas.' }}</div> }
+    @else {
+      <div class="usage-grid">
+        <article [attr.data-level]="level(data.databaseBytes, data.limits.databaseBytes)"><strong>Base de datos</strong><b>{{ bytes(data.databaseBytes) }} <small>/ {{ bytes(data.limits.databaseBytes) }}</small></b><progress [value]="percent(data.databaseBytes, data.limits.databaseBytes)" max="100"></progress><span>{{ percent(data.databaseBytes, data.limits.databaseBytes) }} % usado</span></article>
+        <article [attr.data-level]="level(data.storageBytes, data.limits.storageBytes)"><strong>Archivos e imágenes</strong><b>{{ bytes(data.storageBytes) }} <small>/ {{ bytes(data.limits.storageBytes) }}</small></b><progress [value]="percent(data.storageBytes, data.limits.storageBytes)" max="100"></progress><span>{{ percent(data.storageBytes, data.limits.storageBytes) }} % usado · {{ data.fileCount }} archivos</span></article>
+      </div>
+      <div class="block-head"><h2 class="block-title">Storage por bucket</h2><p class="block-note">Actualizado {{ data.refreshedAt | date:'short' }}</p></div>
+      <div class="buckets">@for (bucket of data.buckets; track bucket.bucket) { <article><strong>{{ bucket.bucket }}</strong><span>{{ bucket.files }} archivos</span><b>{{ bytes(bucket.bytes) }}</b></article> }</div>
+    }
+  }
+</section>

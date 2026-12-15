@@ -238,6 +238,14 @@ export const routes: Routes = [
           import('./pages/ads/ads.component').then((m) => m.AdsPageComponent),
       },
       {
+        path: 'consumo',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./pages/platform-usage/platform-usage.component').then(
+            (m) => m.PlatformUsagePageComponent,
+          ),
+      },
+      {
         path: 'empresas',
         canActivate: [adminGuard],
         loadComponent: () =>

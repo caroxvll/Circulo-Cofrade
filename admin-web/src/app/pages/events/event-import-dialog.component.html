@@ -1,0 +1,401 @@
+<div class="dialog-backdrop" (click)="close()">
+  <div class="dialog import-dialog" (click)="$event.stopPropagation()">
+    <h3>Importar eventos</h3>
+
+    @if (error()) {
+      <div class="error-box">{{ error() }}</div>
+    }
+
+    @if (step() === 'paste') {
+      <ol class="import-steps">
+        <li>
+          <button type="button" class="btn btn-soft" (click)="copyPrompt()">
+            {{ copyState() === 'copied' ? '✓ Instrucciones copiadas' : 'Copiar instrucciones para ChatGPT' }}
+          </button>
+          Llevan la fecha de hoy, los tipos de evento y los nombres de las hermandades.
+        </li>
+        <li>En ChatGPT, pega las instrucciones y adjunta el cartel o pega el texto del acto.</li>
+        <li>Copia el JSON que te devuelva y pégalo aquí debajo.</li>
+      </ol>
+      @if (copyState() === 'manual') {
+        <label>
+          No he podido copiar automáticamente. Selecciona y copia este texto:
+          <textarea class="import-text small" readonly [value]="manualPrompt()"></textarea>
+        </label>
+      }
+      <p class="import-lead">
+        También vale texto con «Título:», «Descripción:», «Hermandad:», «Titular:», «Lugar:»,
+        «Fecha:», «Hora:» y «Tipo:». Nada se crea hasta que lo revises.
+      </p>
+      <textarea
+        class="import-text"
+        [(ngModel)]="rawText"
+        [placeholder]="example"
+        spellcheck="false"
+      ></textarea>
+      <p class="import-hint">
+        Fechas: «7 de diciembre de 2026», «7/12/2026» o «2026-12-07». Horas: «20:30»,
+        «20.30 h», «de 18:00 a 21:00» o «Por confirmar». La portada se añade después,
+        editando cada evento.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-soft" (click)="close()">Cancelar</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="analyze()"
+          [disabled]="analyzing() || !rawText.trim()"
+        >
+          {{ analyzing() ? 'Analizando…' : 'Interpretar' }}
+        </button>
+      </div>
+    } @else {
+      <div class="import-options">
+        <label>
+          Hora si está «por confirmar»
+          <input type="time" [(ngModel)]="fallbackTime" [disabled]="running()" />
+        </label>
+        <label>
+          Al crear
+          <select [(ngModel)]="status" [disabled]="running()">
+            <option value="published">Publicar en el calendario</option>
+            <option value="pending_review">Dejar en Solicitudes (sin publicar)</option>
+          </select>
+        </label>
+        <label class="check-line">
+          <input type="checkbox" [(ngModel)]="noteTbdInDescription" [disabled]="running()" />
+          Añadir «Hora por confirmar.» a la descripción
+        </label>
+        <label class="check-line">
+          <input type="checkbox" [(ngModel)]="appendTitular" [disabled]="running()" />
+          Añadir el titular a la descripción si no aparece ya
+        </label>
+        <label class="check-line">
+          <input type="checkbox" [(ngModel)]="crestAsCover" [disabled]="running()" />
+          Sin portada: usar el escudo de la hermandad
+        </label>
+        <label class="check-line">
+          <input type="checkbox" [(ngModel)]="notifyPush" [disabled]="running()" />
+          Enviar aviso push a los usuarios por cada evento
+        </label>
+      </div>
+
+      @if (duplicateCheckFailed()) {
+        <div class="error-box">
+          No he podido comprobar si los eventos ya existen. Revisa el calendario antes de crear.
+        </div>
+      }
+
+      @let c = counts();
+      <div class="import-summary">
+        <button type="button" class="sum-chip" [class.active]="view() === 'all'" (click)="setView('all')">
+          Todos <b>{{ c.all }}</b>
+        </button>
+        <button type="button" class="sum-chip new" [class.active]="view() === 'new'" (click)="setView('new')">
+          Nuevos <b>{{ c.new }}</b>
+        </button>
+        <button
+          type="button"
+          class="sum-chip dup"
+          [class.active]="view() === 'dup'"
+          [class.alert]="c.dup > 0"
+          (click)="setView('dup')"
+        >
+          Ya existen / repetidos <b>{{ c.dup }}</b>
+        </button>
+        <button
+          type="button"
+          class="sum-chip bad"
+          [class.active]="view() === 'problems'"
+          [class.alert]="c.problems > 0"
+          (click)="setView('problems')"
+        >
+          Con problemas <b>{{ c.problems }}</b>
+        </button>
+        @if (c.done) {
+          <button type="button" class="sum-chip ok" [class.active]="view() === 'done'" (click)="setView('done')">
+            Creados <b>{{ c.done }}</b>
+          </button>
+        }
+      </div>
+
+      <div class="import-bar">
+        <span>{{ selectedCount() }} marcado{{ selectedCount() === 1 ? '' : 's' }} para crear</span>
+        <span class="bar-actions">
+          @if (c.dup > 0) {
+            <button type="button" class="btn btn-ghost" (click)="removeDuplicates()" [disabled]="running()">
+              Quitar los {{ c.dup }} repetidos
+            </button>
+          }
+          <button type="button" class="btn btn-ghost" (click)="toggleAll(true)" [disabled]="running()">
+            Marcar todos
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="toggleAll(false)" [disabled]="running()">
+            Ninguno
+          </button>
+        </span>
+      </div>
+
+      <div class="import-list">
+        @for (row of visibleRows(); track row.key) {
+          @let problems = rowProblems(row);
+          @let dup = duplicateOf(row);
+          @if (dup && !row.expanded && row.state !== 'done') {
+            <article class="import-row compact" [class.forced]="row.include">
+              <div class="compact-main">
+                <span class="compact-num">#{{ rowNumber(row) }}</span>
+                <span class="pill dup">{{ dup.kind === 'existing' ? 'Ya existe' : 'Repetido' }}</span>
+                <div class="compact-text">
+                  <strong>{{ row.title || '(sin título)' }}</strong>
+                  <span>
+                    {{ row.date || 'sin fecha' }}{{ row.time ? ' · ' + row.time : '' }}{{ row.organizer ? ' · ' + row.organizer : '' }}
+                  </span>
+                  <span class="compact-dup">
+                    @if (dup.kind === 'existing') {
+                      {{ existingLabel(dup.event) }}
+                    } @else {
+                      Igual que la ficha #{{ dup.index + 1 }} de esta lista.
+                    }
+                  </span>
+                </div>
+              </div>
+              <div class="compact-actions">
+                <button type="button" class="btn btn-ghost" (click)="toggleExpanded(row)" [disabled]="running()">
+                  Ver ficha
+                </button>
+                @if (row.include) {
+                  <span class="pill ok">Se creará igualmente</span>
+                  <button type="button" class="btn btn-ghost" (click)="row.include = false" [disabled]="running()">
+                    No crear
+                  </button>
+                } @else {
+                  <button type="button" class="btn btn-ghost" (click)="forceCreate(row)" [disabled]="running()">
+                    Crear igualmente
+                  </button>
+                }
+                <button type="button" class="btn btn-ghost" (click)="removeRow(row)" [disabled]="running()">
+                  Quitar
+                </button>
+              </div>
+            </article>
+          } @else {
+          <article
+            class="import-row"
+            [class.excluded]="!row.include && row.state !== 'done'"
+            [class.done]="row.state === 'done'"
+            [class.invalid]="row.include && problems.length > 0"
+            [class.duplicate]="!!dup"
+          >
+            <header class="row-head">
+              <label class="check-line">
+                <input
+                  type="checkbox"
+                  [(ngModel)]="row.include"
+                  [disabled]="running() || row.state === 'done'"
+                />
+                <strong>#{{ rowNumber(row) }}</strong>
+              </label>
+              @switch (row.state) {
+                @case ('saving') { <span class="pill">Creando…</span> }
+                @case ('done') { <span class="pill ok">Creado</span> }
+                @case ('error') { <span class="pill bad">Error</span> }
+              }
+              @if (dup) {
+                <span class="pill dup">{{ dup.kind === 'existing' ? 'Ya existe' : 'Repetido' }}</span>
+                <button type="button" class="btn btn-ghost" (click)="toggleExpanded(row)">Plegar</button>
+              }
+              @if (row.state !== 'done') {
+                <button
+                  type="button"
+                  class="btn btn-ghost row-remove"
+                  (click)="removeRow(row)"
+                  [disabled]="running()"
+                >
+                  Quitar
+                </button>
+              }
+            </header>
+
+            @if (dup) {
+              <p class="dup-note">
+                @if (dup.kind === 'existing') {
+                  {{ existingLabel(dup.event) }}
+                } @else {
+                  Es igual que la ficha #{{ dup.index + 1 }} de esta lista.
+                }
+                Está desmarcada para no crearla dos veces; márcala si es otro acto distinto.
+              </p>
+            }
+
+            <fieldset [disabled]="running() || row.state === 'done'">
+              <label>
+                Título
+                <input [(ngModel)]="row.title" maxlength="120" />
+              </label>
+
+              <div class="grid-3">
+                <label>
+                  Tipo
+                  <select [ngModel]="row.eventType" (ngModelChange)="setType(row, $event)">
+                    @for (type of eventTypes; track type.value) {
+                      <option [value]="type.value">{{ type.cellLabel }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Fecha
+                  <input type="date" [(ngModel)]="row.date" />
+                </label>
+                <div class="time-pair">
+                  <label>
+                    Hora
+                    <input type="time" [(ngModel)]="row.time" />
+                  </label>
+                  <label>
+                    Fin
+                    <input type="time" [(ngModel)]="row.endTime" [disabled]="!row.time" />
+                  </label>
+                </div>
+              </div>
+              @if (supportsSpan(row)) {
+                <label class="span-line">
+                  Hasta el (si dura varios días)
+                  <input type="date" [(ngModel)]="row.endDate" [min]="row.date" />
+                </label>
+              } @else if (row.endDate && row.endDate > row.date) {
+                <p class="row-note">
+                  Dura varios días: este tipo solo guarda el día de inicio, así que el rango se
+                  añade a la descripción.
+                </p>
+              }
+              @if (isTbd(row)) {
+                <p class="row-note">
+                  Hora por confirmar: se guardará a las {{ fallbackTime || '00:00' }}. Edítala
+                  cuando se sepa.
+                </p>
+              }
+              @if (!row.date && row.rawDate) {
+                <p class="row-note bad">No entendí la fecha «{{ row.rawDate }}».</p>
+              }
+
+              <div class="grid-2">
+                <label>
+                  Hermandad / organizador
+                  <input [(ngModel)]="row.organizer" (ngModelChange)="onOrganizerChange(row)" />
+                </label>
+                <label>
+                  Lugar
+                  <input [(ngModel)]="row.location" maxlength="160" />
+                </label>
+              </div>
+              <div class="match-line">
+                @if (row.logo) {
+                  <img [src]="row.logo.logoUrl" alt="" />
+                }
+                <select
+                  class="board-select"
+                  [class.found]="!!row.board"
+                  [ngModel]="row.board?.id ?? ''"
+                  (ngModelChange)="setBoard(row, $event)"
+                >
+                  <option value="">
+                    {{ row.organizer.trim() ? 'Sin tablón detectado: elige uno si existe' : 'Sin tablón de hermandad' }}
+                  </option>
+                  @for (b of boards(); track b.id) {
+                    <option [value]="b.id">Tablón: {{ b.title }}</option>
+                  }
+                </select>
+                @if (row.organizer.trim() && !row.logo) {
+                  <span class="muted">Sin escudo en la biblioteca</span>
+                }
+              </div>
+
+              <div class="cover-line">
+                @if (coverFor(row); as cover) {
+                  <img class="cover-thumb" [src]="cover" alt="Portada" />
+                } @else {
+                  <span class="cover-thumb empty">Sin portada</span>
+                }
+                <div class="cover-buttons">
+                  <label class="btn btn-ghost file-btn">
+                    {{ row.uploadingCover ? 'Subiendo…' : row.coverUrl ? 'Cambiar imagen' : 'Subir imagen' }}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      [disabled]="row.uploadingCover"
+                      (change)="onRowCover(row, $event)"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="btn btn-ghost"
+                    (click)="useCrestAsCover(row)"
+                    [disabled]="!row.logo?.logoUrl || row.coverUrl === row.logo?.logoUrl"
+                    [title]="row.logo ? 'Usar el escudo como portada' : 'No hay escudo para esta hermandad'"
+                  >
+                    Usar escudo
+                  </button>
+                  @if (row.coverUrl) {
+                    <button type="button" class="btn btn-ghost" (click)="clearRowCover(row)">Quitar</button>
+                  }
+                </div>
+                @if (!row.coverUrl && crestAsCover && row.logo) {
+                  <span class="muted cover-note">Se usará el escudo</span>
+                }
+              </div>
+
+              <label>
+                Titular
+                <input [(ngModel)]="row.titular" />
+              </label>
+              <label>
+                Descripción
+                <textarea [(ngModel)]="row.description" rows="3"></textarea>
+              </label>
+              @if (buildDescription(row) !== row.description.trim()) {
+                <p class="row-note">Se guardará como: «{{ buildDescription(row) }}»</p>
+              }
+            </fieldset>
+
+            @if (row.include && problems.length) {
+              <ul class="row-problems">
+                @for (p of problems; track p) {
+                  <li>{{ p }}</li>
+                }
+              </ul>
+            }
+            @if (row.state === 'error') {
+              <p class="row-note bad">{{ row.errorMsg }}</p>
+            }
+          </article>
+          }
+        } @empty {
+          <p class="import-empty">No hay fichas en este grupo.</p>
+        }
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-soft" (click)="backToText()" [disabled]="running()">
+          Volver al texto
+        </button>
+        @if (finished()) {
+          <button type="button" class="btn btn-primary" (click)="close()">Hecho</button>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="createAll()"
+            [disabled]="running() || selectedCount() === 0 || uploadingAny()"
+          >
+            {{
+              running()
+                ? 'Creando…'
+                : 'Crear ' + selectedCount() + ' evento' + (selectedCount() === 1 ? '' : 's')
+            }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+</div>

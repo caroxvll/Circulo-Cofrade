@@ -18,17 +18,60 @@ export class NewsService {
     return this.auth.moderatedForumIds().has(NOTICIAS_FORUM_ID);
   }
 
+  /** Noticias del canal y publicaciones de «Para ti», juntas y por fecha. */
   async listPublished(limit = 40): Promise<NewsTopic[]> {
-    const { data, error } = await getSupabase()
-      .from('forum_topics')
-      .select(
-        'id, title, excerpt, body, author_handle, status, related_forum_id, cover_image_url, created_at, comment_count, news_group_id',
-      )
-      .eq('forum_id', NOTICIAS_FORUM_ID)
-      .order('created_at', { ascending: false })
-      .limit(limit);
+    const select =
+      'id, title, excerpt, body, author_handle, status, related_forum_id, cover_image_url, created_at, comment_count, news_group_id';
+    const [noticias, editorials] = await Promise.all([
+      getSupabase()
+        .from('forum_topics')
+        .select(select)
+        .eq('forum_id', NOTICIAS_FORUM_ID)
+        .order('created_at', { ascending: false })
+        .limit(limit),
+      getSupabase()
+        .from('forum_topics')
+        .select(select)
+        .eq('is_editorial', true)
+        .order('created_at', { ascending: false })
+        .limit(limit),
+    ]);
+    if (noticias.error) throw noticias.error;
+    const rows = [
+      ...(noticias.data ?? []).map((row) => this.mapTopic(row as Record<string, unknown>)),
+      // Si falla (p. ej. falta editorial_posts.sql), se sigue mostrando Noticias.
+      ...(editorials.error ? [] : (editorials.data ?? [])).map((row) =>
+        this.mapTopic(row as Record<string, unknown>, true),
+      ),
+    ];
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit * 2);
+  }
+
+  /**
+   * Publica solo en «Para ti» de Comunidad, como publicación oficial de Círculo
+   * Cofrade (misma función que usa la Junta en la app). Admin → publicada;
+   * moderador → pendiente de revisión.
+   */
+  async publishEditorial(input: NewsDraftInput): Promise<NewsTopic> {
+    if (!this.canManageNoticias()) {
+      throw new Error('No tienes permiso para publicar.');
+    }
+    const title = input.title.trim();
+    const body = input.body.trim();
+    if (title.length < 3) throw new Error('El título debe tener al menos 3 caracteres.');
+    if (body.length < 1 && !input.coverImageUrl?.trim()) {
+      throw new Error('Escribe un texto o añade una imagen.');
+    }
+    const { data, error } = await getSupabase().rpc('create_editorial_post', {
+      p_title: title,
+      p_body: body,
+      p_excerpt: body ? makePlainExcerpt(body) : null,
+      p_cover_image_url: input.coverImageUrl?.trim() || null,
+    });
     if (error) throw error;
-    return (data ?? []).map((row) => this.mapTopic(row as Record<string, unknown>));
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    if (!row) throw new Error('No se pudo publicar en Para ti.');
+    return this.mapTopic(row, true);
   }
 
   async listScheduled(limit = 40): Promise<ScheduledNews[]> {
@@ -133,7 +176,11 @@ export class NewsService {
     return this.mapScheduled(data as Record<string, unknown>);
   }
 
-  async updatePublished(topicId: string, input: NewsDraftInput): Promise<NewsTopic> {
+  async updatePublished(
+    topicId: string,
+    input: NewsDraftInput,
+    isEditorial = false,
+  ): Promise<NewsTopic> {
     if (!this.canManageNoticias()) {
       throw new Error('No tienes permiso para editar noticias.');
     }
@@ -142,25 +189,27 @@ export class NewsService {
     if (title.length < 2) throw new Error('El título debe tener al menos 2 caracteres.');
     if (body.length < 1) throw new Error('El cuerpo no puede estar vacío.');
 
-    const { data, error } = await getSupabase()
+    let req = getSupabase()
       .from('forum_topics')
       .update({
         title,
         excerpt: makePlainExcerpt(body),
         body,
         cover_image_url: input.coverImageUrl?.trim() || null,
-        related_forum_id: input.relatedForumId?.trim() || null,
+        // Las de «Para ti» no llevan etiqueta de noticia.
+        ...(isEditorial ? {} : { related_forum_id: input.relatedForumId?.trim() || null }),
         edited_at: new Date().toISOString(),
       })
-      .eq('id', topicId)
-      .eq('forum_id', NOTICIAS_FORUM_ID)
+      .eq('id', topicId);
+    req = isEditorial ? req.eq('is_editorial', true) : req.eq('forum_id', NOTICIAS_FORUM_ID);
+    const { data, error } = await req
       .select(
         'id, title, excerpt, body, author_handle, status, related_forum_id, cover_image_url, created_at, comment_count',
       )
       .maybeSingle();
     if (error) throw error;
     if (!data) throw new Error('No se pudo actualizar la noticia.');
-    return this.mapTopic(data as Record<string, unknown>);
+    return this.mapTopic(data as Record<string, unknown>, isEditorial);
   }
 
   async updateScheduled(id: string, input: NewsDraftInput): Promise<ScheduledNews> {
@@ -205,19 +254,16 @@ export class NewsService {
     return this.mapScheduled(data as Record<string, unknown>);
   }
 
-  async deletePublished(topicId: string): Promise<void> {
+  async deletePublished(topicId: string, isEditorial = false): Promise<void> {
     if (!this.canManageNoticias()) {
       throw new Error('No tienes permiso para eliminar noticias.');
     }
-    const { data, error } = await getSupabase()
-      .from('forum_topics')
-      .delete()
-      .eq('id', topicId)
-      .eq('forum_id', NOTICIAS_FORUM_ID)
-      .select('id');
+    let req = getSupabase().from('forum_topics').delete().eq('id', topicId);
+    req = isEditorial ? req.eq('is_editorial', true) : req.eq('forum_id', NOTICIAS_FORUM_ID);
+    const { data, error } = await req.select('id');
     if (error) throw error;
     if (!data?.length) throw new Error('No se pudo eliminar la noticia.');
-    await this.refreshNoticiasStats();
+    if (!isEditorial) await this.refreshNoticiasStats();
   }
 
   private async refreshNoticiasStats(): Promise<void> {
@@ -306,7 +352,7 @@ export class NewsService {
     return `${slug}-${Date.now().toString(36)}`;
   }
 
-  private mapTopic(row: Record<string, unknown>): NewsTopic {
+  private mapTopic(row: Record<string, unknown>, isEditorial = false): NewsTopic {
     return {
       id: String(row['id'] ?? ''),
       title: String(row['title'] ?? ''),
@@ -319,6 +365,7 @@ export class NewsService {
       createdAt: String(row['created_at'] ?? ''),
       commentCount: Number(row['comment_count'] ?? 0),
       newsGroupId: (row['news_group_id'] as string | null) ?? null,
+      isEditorial: isEditorial || row['is_editorial'] === true,
     };
   }
 

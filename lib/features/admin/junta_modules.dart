@@ -18,6 +18,7 @@ enum JuntaModule {
   historias,
   season,
   ads,
+  platformUsage,
   quiz,
 }
 
@@ -38,6 +39,7 @@ extension JuntaModuleMeta on JuntaModule {
     JuntaModule.historias => 'El Cronicón',
     JuntaModule.season => 'Temporada',
     JuntaModule.ads => 'Patrocinios',
+    JuntaModule.platformUsage => 'Consumo',
     JuntaModule.quiz => 'Pregunta en vivo',
   };
 
@@ -57,6 +59,7 @@ extension JuntaModuleMeta on JuntaModule {
     JuntaModule.historias => 'El Cronicón',
     JuntaModule.season => 'Temporada',
     JuntaModule.ads => 'Patrocinios',
+    JuntaModule.platformUsage => 'Consumo',
     JuntaModule.quiz => 'Quiz',
   };
 
@@ -76,6 +79,7 @@ extension JuntaModuleMeta on JuntaModule {
     JuntaModule.historias => Icons.auto_stories_outlined,
     JuntaModule.season => Icons.calendar_month_outlined,
     JuntaModule.ads => Icons.campaign_outlined,
+    JuntaModule.platformUsage => Icons.analytics_outlined,
     JuntaModule.quiz => Icons.quiz_outlined,
   };
 
@@ -85,18 +89,18 @@ extension JuntaModuleMeta on JuntaModule {
     JuntaModule.rejectedTopics ||
     JuntaModule.reports ||
     JuntaModule.events ||
-    JuntaModule.closeRequests =>
-      JuntaNavSection.moderation,
+    JuntaModule.closeRequests => JuntaNavSection.moderation,
     JuntaModule.editorial ||
     JuntaModule.moderators ||
     JuntaModule.hermandades ||
     JuntaModule.seasonActs ||
     JuntaModule.xIngest ||
     JuntaModule.forums ||
-    JuntaModule.historias =>
-      JuntaNavSection.community,
-    JuntaModule.season || JuntaModule.ads || JuntaModule.quiz =>
-      JuntaNavSection.platform,
+    JuntaModule.historias => JuntaNavSection.community,
+    JuntaModule.season ||
+    JuntaModule.ads ||
+    JuntaModule.platformUsage ||
+    JuntaModule.quiz => JuntaNavSection.platform,
   };
 
   bool get adminOnly => switch (this) {
@@ -108,8 +112,8 @@ extension JuntaModuleMeta on JuntaModule {
     JuntaModule.forums ||
     JuntaModule.historias ||
     JuntaModule.season ||
-    JuntaModule.ads =>
-      true,
+    JuntaModule.ads => true,
+    JuntaModule.platformUsage => true,
     // Moderadores proponen; admin aprueba/lanza dentro del panel.
     JuntaModule.quiz => false,
     _ => false,

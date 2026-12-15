@@ -12,7 +12,9 @@ import {
   CalendarEventType,
   EventLiveForceState,
   OrganizerLogo,
+  ReusableEventCover,
   SeasonPaso,
+  allowsDateSpan,
   eventTypeCellLabel,
   parseTimeSlots,
   seasonActDayLabel,
@@ -21,31 +23,48 @@ import {
 const CALENDAR_SHOW_BOARD_LINK_KEY = 'calendar_show_board_link';
 
 const EVENT_SELECT =
-  'id, title, subtitle, event_type, starts_at, ends_at, span_until, live_force_state, day_label, location, admission_label, time_slots, organizer_label, custom_icon_url, cover_image_url, cover_image_credit, status, created_by, created_at, updated_at, paso, season_n, with_retranqueo, profiles!created_by(handle)';
+  'id, title, subtitle, event_type, starts_at, ends_at, span_until, live_force_state, day_label, location, admission_label, time_slots, organizer_label, hermandad_topic_id, custom_icon_url, cover_image_url, cover_image_credit, status, created_by, created_at, updated_at, paso, season_n, with_retranqueo, profiles!created_by(handle)';
 
 @Injectable({ providedIn: 'root' })
 export class EventsService {
   private readonly auth = inject(AuthService);
 
+  /** Filtros comunes de la lista y del calendario (estado, tipo, sin hermandad, sin foto, búsqueda). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private applyListFilters<Q extends Record<string, any>>(req: Q, query: CalendarEventListQuery): Q {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let r: any = req;
+    const status = query.status ?? 'published';
+    if (status !== 'all') r = r.eq('status', status);
+    if (query.eventType && query.eventType !== 'all') r = r.eq('event_type', query.eventType);
+    if (query.withoutHermandad) r = r.is('hermandad_topic_id', null);
+    else if (query.hermandadTopicId) r = r.eq('hermandad_topic_id', query.hermandadTopicId);
+    // La columna es not null default '': sin portada = cadena vacía.
+    if (query.withoutCover) r = r.eq('cover_image_url', '');
+    const search = query.search?.trim();
+    if (search) {
+      const safe = search.replace(/[%_,]/g, '');
+      if (safe) {
+        r = r.or(
+          `title.ilike.%${safe}%,subtitle.ilike.%${safe}%,location.ilike.%${safe}%,organizer_label.ilike.%${safe}%`,
+        );
+      }
+    }
+    return r as Q;
+  }
+
   async listEvents(query: CalendarEventListQuery = {}): Promise<CalendarEventRow[]> {
     if (!this.auth.isAdmin()) return [];
 
-    const status = query.status ?? 'published';
     const range = query.range ?? 'upcoming';
     const limit = query.limit ?? 120;
 
-    let req = getSupabase()
-      .from('calendar_events')
-      .select(EVENT_SELECT)
-      .limit(limit);
+    if (query.day) return this.listEventsOnDay(query.day, query);
 
-    if (status !== 'all') {
-      req = req.eq('status', status);
-    }
-
-    if (query.eventType && query.eventType !== 'all') {
-      req = req.eq('event_type', query.eventType);
-    }
+    let req = this.applyListFilters(
+      getSupabase().from('calendar_events').select(EVENT_SELECT).limit(limit),
+      query,
+    );
 
     if (range === 'upcoming') {
       req = req.gte('starts_at', startOfLocalDayIso()).order('starts_at', {
@@ -59,19 +78,122 @@ export class EventsService {
       req = req.order('starts_at', { ascending: true });
     }
 
-    const search = query.search?.trim();
-    if (search) {
-      const safe = search.replace(/[%_,]/g, '');
-      if (safe) {
-        req = req.or(
-          `title.ilike.%${safe}%,subtitle.ilike.%${safe}%,location.ilike.%${safe}%,organizer_label.ilike.%${safe}%`,
-        );
-      }
-    }
-
     const { data, error } = await req;
     if (error) throw error;
     return (data ?? []).map((row) => this.mapRow(row as Record<string, unknown>));
+  }
+
+  /**
+   * Eventos que ocupan un día: los que empiezan ese día y los de varios días que
+   * empezaron antes (hasta 31 días) y siguen. El corte fino se hace aquí para no
+   * mezclar un segundo `or` con el de la búsqueda.
+   */
+  private async listEventsOnDay(day: string, query: CalendarEventListQuery): Promise<CalendarEventRow[]> {
+    const start = new Date(`${day}T00:00:00`);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    const lookBack = new Date(start);
+    lookBack.setDate(lookBack.getDate() - 31);
+    const req = this.applyListFilters(
+      getSupabase()
+        .from('calendar_events')
+        .select(EVENT_SELECT)
+        .gte('starts_at', lookBack.toISOString())
+        .lt('starts_at', end.toISOString())
+        .order('starts_at', { ascending: true })
+        .limit(1000),
+      query,
+    );
+    const { data, error } = await req;
+    if (error) throw error;
+    return (data ?? [])
+      .map((row) => this.mapRow(row as Record<string, unknown>))
+      .filter((e) => {
+        const first = localDay(new Date(e.startsAt));
+        const last = (e.spanUntil ?? '').slice(0, 10) || first;
+        return first <= day && day <= (last > first ? last : first);
+      });
+  }
+
+  /**
+   * Número de eventos por tipo con los mismos filtros que la lista (salvo el
+   * tipo): sirve para los botones «Cultos (4) · Triduos (2)…» de una hermandad.
+   */
+  async countEventsByType(query: CalendarEventListQuery = {}): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (!this.auth.isAdmin()) return counts;
+    const range = query.range ?? 'upcoming';
+    let req = this.applyListFilters(
+      getSupabase().from('calendar_events').select('event_type, starts_at, span_until').limit(5000),
+      { ...query, eventType: 'all' },
+    );
+    const day = query.day;
+    if (day) {
+      const start = new Date(`${day}T00:00:00`);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      const lookBack = new Date(start);
+      lookBack.setDate(lookBack.getDate() - 31);
+      req = req.gte('starts_at', lookBack.toISOString()).lt('starts_at', end.toISOString());
+    } else if (range === 'upcoming') {
+      req = req.gte('starts_at', startOfLocalDayIso());
+    } else if (range === 'past') {
+      req = req.lt('starts_at', startOfLocalDayIso());
+    }
+    const { data, error } = await req;
+    if (error) throw error;
+    for (const row of data ?? []) {
+      if (day) {
+        const first = localDay(new Date(String(row['starts_at'] ?? '')));
+        const span = String(row['span_until'] ?? '').slice(0, 10);
+        const last = span > first ? span : first;
+        if (!(first <= day && day <= last)) continue;
+      }
+      const type = String(row['event_type'] ?? 'evento');
+      counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /**
+   * Número de eventos por día (yyyy-mm-dd) del mes de `month`, con los mismos
+   * filtros que la lista. Un evento de varios días cuenta en cada uno de sus días.
+   */
+  async countEventsByDay(month: Date, query: CalendarEventListQuery = {}): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (!this.auth.isAdmin()) return counts;
+    const first = new Date(month.getFullYear(), month.getMonth(), 1);
+    const next = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    const lookBack = new Date(first);
+    lookBack.setDate(lookBack.getDate() - 31);
+    const req = this.applyListFilters(
+      getSupabase()
+        .from('calendar_events')
+        .select('starts_at, span_until')
+        .gte('starts_at', lookBack.toISOString())
+        .lt('starts_at', next.toISOString())
+        .limit(5000),
+      { ...query, day: undefined },
+    );
+    const { data, error } = await req;
+    if (error) throw error;
+    const firstKey = localDay(first);
+    const lastKey = localDay(new Date(next.getTime() - 1));
+    for (const row of data ?? []) {
+      const startDate = new Date(String(row['starts_at'] ?? ''));
+      const startKey = localDay(startDate);
+      if (!startKey) continue;
+      const span = String(row['span_until'] ?? '').slice(0, 10);
+      const endKey = span > startKey ? span : startKey;
+      const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+      for (let i = 0; i < 62; i++) {
+        const key = localDay(cursor);
+        if (key > endKey || key > lastKey) break;
+        if (key >= firstKey) counts.set(key, (counts.get(key) ?? 0) + 1);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+    return counts;
   }
 
   async fetchEventById(eventId: string): Promise<CalendarEventRow | null> {
@@ -109,10 +231,16 @@ export class EventsService {
         ...payload,
         created_by: userId,
         status: input.status ?? 'published',
+        ...(input.notifyOnPublish === false ? { notify_on_publish: false } : {}),
       })
       .select(EVENT_SELECT)
       .single();
-    if (error) throw error;
+    if (error) {
+      if (input.notifyOnPublish === false && /notify_on_publish/.test(error.message ?? '')) {
+        throw new Error('Falta ejecutar supabase/calendar_event_silent_import.sql en Supabase (columna notify_on_publish). No se ha creado el evento para no mandar avisos push.');
+      }
+      throw error;
+    }
     return this.mapRow(data as Record<string, unknown>);
   }
 
@@ -152,6 +280,34 @@ export class EventsService {
 
   async uploadIcon(file: File): Promise<string> {
     return this.uploadAsset(file, 'event-icons', 1 * 1024 * 1024);
+  }
+
+  async listReusableCovers(limit = 80): Promise<ReusableEventCover[]> {
+    if (!this.auth.isAdmin()) return [];
+    const { data, error } = await getSupabase()
+      .from('calendar_events')
+      .select('title, organizer_label, cover_image_url, cover_image_credit, updated_at, created_at')
+      .not('cover_image_url', 'is', null)
+      .neq('cover_image_url', '')
+      .order('updated_at', { ascending: false, nullsFirst: false })
+      .limit(limit);
+    if (error) throw error;
+
+    const seen = new Set<string>();
+    const covers: ReusableEventCover[] = [];
+    for (const row of data ?? []) {
+      const url = String(row['cover_image_url'] ?? '').trim();
+      const identity = url.split('?')[0];
+      if (!identity || seen.has(identity)) continue;
+      seen.add(identity);
+      covers.push({
+        url,
+        credit: String(row['cover_image_credit'] ?? '').trim() || null,
+        organizerLabel: String(row['organizer_label'] ?? '').trim() || null,
+        eventTitle: String(row['title'] ?? '').trim() || 'Evento',
+      });
+    }
+    return covers;
   }
 
   /** Biblioteca de escudos (misma tabla que la app). */
@@ -229,14 +385,15 @@ export class EventsService {
     }
 
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const path = `${userId}/${Date.now()}.${ext || 'jpg'}`;
+    const hash = await sha256Hex(await file.arrayBuffer());
+    const path = `${userId}/${hash}.${ext || 'jpg'}`;
     const { error } = await getSupabase().storage.from(bucket).upload(path, file, {
       upsert: true,
       contentType: file.type || 'image/jpeg',
     });
     if (error) throw error;
     const publicUrl = getSupabase().storage.from(bucket).getPublicUrl(path).data.publicUrl;
-    return `${publicUrl}?v=${Date.now()}`;
+    return `${publicUrl}?v=${hash.slice(0, 12)}`;
   }
 
   private toDbPayload(input: CalendarEventInput): Record<string, unknown> {
@@ -261,10 +418,7 @@ export class EventsService {
       event_type: type,
       starts_at: new Date(input.startsAt).toISOString(),
       ...(endsAt !== undefined ? { ends_at: endsAt } : {}),
-      span_until:
-        type === 'besamanos' || type === 'besapies'
-          ? input.spanUntil?.trim() || null
-          : null,
+      span_until: allowsDateSpan(type) ? input.spanUntil?.trim() || null : null,
       day_label: (
         input.dayLabel?.trim() ||
         seasonLabel ||
@@ -287,31 +441,96 @@ export class EventsService {
   }
 
   async resolveHermandadTopicId(organizerLabel: string): Promise<string | null> {
-    const label = organizerLabel.trim();
-    if (label.length < 3) return null;
+    if (organizerLabel.trim().length < 3) return null;
+    const boards = await this.listHermandadBoards().catch(() => []);
+    return matchHermandadBoard(organizerLabel, boards)?.id ?? null;
+  }
+
+  /**
+   * Eventos publicados o pendientes que tocan los días [fromDay, toDay] (yyyy-mm-dd),
+   * para avisar de repetidos al importar. Incluye besamanos que empezaron antes.
+   */
+  async listEventsForDuplicateCheck(fromDay: string, toDay: string): Promise<ExistingEventRef[]> {
+    const from = new Date(`${fromDay}T00:00:00`);
+    const lookBack = new Date(from.getTime() - 31 * 24 * 60 * 60 * 1000);
+    const until = new Date(`${toDay}T00:00:00`);
+    until.setDate(until.getDate() + 1);
+    const { data, error } = await getSupabase()
+      .from('calendar_events')
+      .select('id, title, event_type, starts_at, span_until, organizer_label, hermandad_topic_id, status')
+      .in('status', ['published', 'pending_review'])
+      .gte('starts_at', lookBack.toISOString())
+      .lt('starts_at', until.toISOString())
+      .order('starts_at', { ascending: true })
+      .limit(2000);
+    if (error) throw error;
+    return (data ?? [])
+      .map((row) => {
+        const startsAt = String(row['starts_at'] ?? '');
+        const startDay = localDay(new Date(startsAt));
+        const span = String(row['span_until'] ?? '').slice(0, 10);
+        return {
+          id: String(row['id'] ?? ''),
+          title: String(row['title'] ?? ''),
+          eventType: String(row['event_type'] ?? ''),
+          organizer: String(row['organizer_label'] ?? ''),
+          hermandadTopicId: (row['hermandad_topic_id'] as string | null) || null,
+          startsAt,
+          startDay,
+          endDay: span && span > startDay ? span : startDay,
+          status: row['status'] as CalendarEventStatus,
+        };
+      })
+      .filter((e) => e.startDay && e.endDay >= fromDay && e.startDay <= toDay);
+  }
+
+  /**
+   * Lugares que ya usó esta hermandad en eventos anteriores, para autorrellenar
+   * «Lugar». Busca por tablón si lo hay y, si no, por el nombre del organizador.
+   * Orden: el más repetido primero y, a igualdad, el más reciente. Máximo 3.
+   */
+  async suggestLocations(opts: {
+    organizer: string;
+    hermandadTopicId?: string | null;
+    excludeEventId?: string | null;
+  }): Promise<string[]> {
+    const topicId = opts.hermandadTopicId?.trim();
+    const organizer = opts.organizer.trim().replace(/[%_]/g, '');
+    if (!topicId && organizer.length < 3) return [];
+    let req = getSupabase()
+      .from('calendar_events')
+      .select('id, location')
+      .neq('location', '')
+      .neq('status', 'rejected')
+      .order('starts_at', { ascending: false })
+      .limit(60);
+    req = topicId ? req.eq('hermandad_topic_id', topicId) : req.ilike('organizer_label', organizer);
+    const { data, error } = await req;
+    if (error) throw error;
+    return rankLocations(
+      (data ?? [])
+        .filter((row) => !opts.excludeEventId || row['id'] !== opts.excludeEventId)
+        .map((row) => String(row['location'] ?? '')),
+    );
+  }
+
+  /** Tablones oficiales de hermandad publicados (para emparejar organizador). */
+  async listHermandadBoards(): Promise<HermandadBoardRef[]> {
     const { data, error } = await getSupabase()
       .from('forum_topics')
       .select('id, title')
       .eq('forum_id', 'hermandades')
       .eq('status', 'published')
       .limit(400);
-    if (error || !data?.length) return null;
-    let bestId: string | null = null;
-    let bestScore = 0;
-    for (const row of data) {
+    if (error) throw error;
+    return (data ?? []).map((row) => {
       const title = String(row['title'] ?? '');
-      const parsed = parseHermandadTopicTitle(title);
-      const name = parsed.hermandadName.trim() || title.trim();
-      const score = Math.max(
-        organizerMatchScore(label, name),
-        organizerMatchScore(label, title),
-      );
-      if (score > bestScore) {
-        bestScore = score;
-        bestId = String(row['id'] ?? '') || null;
-      }
-    }
-    return bestScore > 0 ? bestId : null;
+      return {
+        id: String(row['id'] ?? ''),
+        title,
+        name: parseHermandadTopicTitle(title).hermandadName.trim() || title.trim(),
+      };
+    });
   }
 
   private async ensureHermandadTopicId(
@@ -320,7 +539,8 @@ export class EventsService {
     opts: { keepExisting?: boolean } = {},
   ): Promise<void> {
     const organizer = (input.organizerLabel ?? '').trim();
-    if (!organizer) {
+    // null explícito = «sin tablón» elegido a mano: no se vuelve a buscar.
+    if (!organizer || input.hermandadTopicId === null) {
       payload['hermandad_topic_id'] = null;
       return;
     }
@@ -381,6 +601,7 @@ export class EventsService {
       endsAt: (row['ends_at'] as string | null) ?? null,
       spanUntil: (row['span_until'] as string | null) ?? null,
       liveForceState,
+      hermandadTopicId: (row['hermandad_topic_id'] as string | null) || null,
       dayLabel: (row['day_label'] as string | null) ?? null,
       location: emptyToNull(row['location'] as string | null),
       admissionLabel: emptyToNull(row['admission_label'] as string | null),
@@ -447,10 +668,109 @@ function startOfLocalDayIso(): string {
   return start.toISOString();
 }
 
+/** Lugares distintos (sin tildes ni mayúsculas), por frecuencia y luego por recencia. */
+export function rankLocations(recentFirst: string[], max = 3): string[] {
+  const byKey = new Map<string, { label: string; count: number; firstSeen: number }>();
+  recentFirst.forEach((raw, i) => {
+    const label = raw.replace(/\s+/g, ' ').trim();
+    if (!label) return;
+    const key = label
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    const hit = byKey.get(key);
+    if (hit) hit.count++;
+    else byKey.set(key, { label, count: 1, firstSeen: i });
+  });
+  return [...byKey.values()]
+    .sort((a, b) => b.count - a.count || a.firstSeen - b.firstSeen)
+    .slice(0, max)
+    .map((x) => x.label);
+}
+
+/** Evento existente, reducido a lo necesario para detectar repetidos. */
+export interface ExistingEventRef {
+  id: string;
+  title: string;
+  eventType: string;
+  organizer: string;
+  hermandadTopicId: string | null;
+  startsAt: string;
+  /** yyyy-mm-dd local. */
+  startDay: string;
+  endDay: string;
+  status: CalendarEventStatus;
+}
+
+function localDay(date: Date): string {
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export interface HermandadBoardRef {
+  id: string;
+  title: string;
+  /** Nombre sin el prefijo de día («Lunes Santo · …»). */
+  name: string;
+}
+
+/** Mejor tablón para un organizador (misma regla que al guardar un evento). */
+export function matchHermandadBoard(
+  organizerLabel: string,
+  boards: HermandadBoardRef[],
+): HermandadBoardRef | null {
+  const label = organizerLabel.trim();
+  if (label.length < 3) return null;
+  let best: HermandadBoardRef | null = null;
+  let bestScore = 0;
+  for (const board of boards) {
+    const score = Math.max(
+      organizerMatchScore(label, board.name),
+      organizerMatchScore(label, board.title),
+    );
+    if (score > bestScore && board.id) {
+      bestScore = score;
+      best = board;
+    }
+  }
+  return best;
+}
+
+/** Escudo de la biblioteca que mejor encaja con el organizador. */
+export function matchOrganizerLogo(
+  organizerLabel: string,
+  logos: OrganizerLogo[],
+): OrganizerLogo | null {
+  const label = organizerLabel.trim();
+  if (label.length < 3) return null;
+  let best: OrganizerLogo | null = null;
+  let bestScore = 0;
+  for (const logo of logos) {
+    if (!logo.logoUrl) continue;
+    const score = Math.max(
+      organizerMatchScore(label, logo.displayLabel),
+      organizerMatchScore(label, logo.organizerKey),
+    );
+    if (score > bestScore) {
+      bestScore = score;
+      best = logo;
+    }
+  }
+  return best;
+}
+
 function normalizeOrganizerKey(raw: string): string {
   return raw
     .toLowerCase()
     .trim()
     .replace(/\s+/g, ' ')
     .replace(/\.+/g, '.');
+}
+
+async function sha256Hex(value: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', value);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
 }
