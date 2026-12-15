@@ -11,6 +11,7 @@ import '../forums/utils/topic_list_order.dart';
 import '../permissions/data/permissions_repository.dart';
 import '../permissions/permissions_provider.dart';
 import 'data/admin_repository.dart';
+import 'data/platform_usage.dart';
 import 'junta_modules.dart';
 
 export '../permissions/permissions_provider.dart'
@@ -70,13 +71,15 @@ final pendingTopicsRealtimeProvider = Provider<void>((ref) {
   });
 });
 
-final pendingReportsProvider =
-    FutureProvider<List<ModerationReport>>((ref) async {
+final pendingReportsProvider = FutureProvider<List<ModerationReport>>((
+  ref,
+) async {
   if (!ref.watch(isJuntaMemberProvider)) return [];
   final isAdmin = ref.watch(isAdminProvider);
   final moderatedForums = await ref.watch(moderatedForumIdsProvider.future);
-  final reports =
-      await ref.watch(adminRepositoryProvider).fetchPendingReports();
+  final reports = await ref
+      .watch(adminRepositoryProvider)
+      .fetchPendingReports();
   if (isAdmin) return reports;
   return reports
       .where(
@@ -87,25 +90,29 @@ final pendingReportsProvider =
       .toList();
 });
 
-final pendingReportGroupsProvider =
-    FutureProvider<List<ModerationReportGroup>>((ref) async {
-  final reports = await ref.watch(pendingReportsProvider.future);
-  return groupModerationReports(reports);
-});
+final pendingReportGroupsProvider = FutureProvider<List<ModerationReportGroup>>(
+  (ref) async {
+    final reports = await ref.watch(pendingReportsProvider.future);
+    return groupModerationReports(reports);
+  },
+);
 
-final pendingCalendarEventsProvider =
-    FutureProvider<List<CalendarEvent>>((ref) async {
+final pendingCalendarEventsProvider = FutureProvider<List<CalendarEvent>>((
+  ref,
+) async {
   if (!ref.watch(isAdminProvider)) return [];
   return ref.watch(adminRepositoryProvider).fetchPendingCalendarEvents();
 });
 
-final closeRequestedTopicsProvider =
-    FutureProvider<List<ForumTopic>>((ref) async {
+final closeRequestedTopicsProvider = FutureProvider<List<ForumTopic>>((
+  ref,
+) async {
   if (!ref.watch(isJuntaMemberProvider)) return [];
   final isAdmin = ref.watch(isAdminProvider);
   final moderatedForums = await ref.watch(moderatedForumIdsProvider.future);
-  final topics =
-      await ref.watch(adminRepositoryProvider).fetchCloseRequestedTopics();
+  final topics = await ref
+      .watch(adminRepositoryProvider)
+      .fetchCloseRequestedTopics();
   if (isAdmin) return topics;
   return topics.where((t) => moderatedForums.contains(t.forumId)).toList();
 });
@@ -152,7 +159,9 @@ class RejectedTopicsNotifier extends AsyncNotifier<RejectedTopicsPage> {
   Future<List<ForumTopic>> _fetchPage({required int offset}) async {
     final isAdmin = ref.read(isAdminProvider);
     final moderatedForums = await ref.read(moderatedForumIdsProvider.future);
-    return ref.read(adminRepositoryProvider).fetchRejectedTopics(
+    return ref
+        .read(adminRepositoryProvider)
+        .fetchRejectedTopics(
           offset: offset,
           limit: rejectedTopicsPageSize,
           forumIds: isAdmin ? null : moderatedForums.toList(),
@@ -194,28 +203,32 @@ class RejectedTopicsNotifier extends AsyncNotifier<RejectedTopicsPage> {
 
 final rejectedTopicsProvider =
     AsyncNotifierProvider<RejectedTopicsNotifier, RejectedTopicsPage>(
-  RejectedTopicsNotifier.new,
-);
+      RejectedTopicsNotifier.new,
+    );
 
 final forumModeratorAssignmentsProvider =
     FutureProvider<List<ForumModeratorAssignment>>((ref) async {
-  if (!ref.watch(isAdminProvider)) return [];
-  return ref
-      .watch(permissionsRepositoryProvider)
-      .fetchAllModeratorAssignments();
-});
+      if (!ref.watch(isAdminProvider)) return [];
+      return ref
+          .watch(permissionsRepositoryProvider)
+          .fetchAllModeratorAssignments();
+    });
 
 final hermandadAssignmentsProvider =
     FutureProvider<List<HermandadTopicAssignment>>((ref) async {
-  if (!ref.watch(isAdminProvider)) return [];
-  return ref.watch(permissionsRepositoryProvider).fetchHermandadAssignments();
-});
+      if (!ref.watch(isAdminProvider)) return [];
+      return ref
+          .watch(permissionsRepositoryProvider)
+          .fetchHermandadAssignments();
+    });
 
 final hermandadBoardTopicsProvider =
     FutureProvider<List<({String id, String title})>>((ref) async {
-  if (!ref.watch(isAdminProvider)) return [];
-  return ref.watch(permissionsRepositoryProvider).fetchHermandadBoardTopics();
-});
+      if (!ref.watch(isAdminProvider)) return [];
+      return ref
+          .watch(permissionsRepositoryProvider)
+          .fetchHermandadBoardTopics();
+    });
 
 final adminPillarsProvider = FutureProvider<List<ForumCategory>>((ref) async {
   if (!ref.watch(isAdminProvider)) return [];
@@ -223,7 +236,9 @@ final adminPillarsProvider = FutureProvider<List<ForumCategory>>((ref) async {
   return visibleForumPillars(pillars, includeDisabled: true);
 });
 
-final pinnedSystemTopicsProvider = FutureProvider<List<ForumTopic>>((ref) async {
+final pinnedSystemTopicsProvider = FutureProvider<List<ForumTopic>>((
+  ref,
+) async {
   if (!ref.watch(isAdminProvider)) return [];
   return ref.watch(forumsRepositoryProvider).fetchPinnedSystemTopics();
 });
@@ -238,13 +253,22 @@ final signupPulseProvider = FutureProvider<SignupPulse?>((ref) async {
   return ref.watch(adminRepositoryProvider).fetchSignupPulse();
 });
 
+/// La Edge Function vuelve a comprobar el rol admin antes de devolver datos.
+final platformUsageProvider = FutureProvider<PlatformUsage?>((ref) async {
+  if (!ref.watch(isAdminProvider)) return null;
+  final client = SupabaseBootstrap.client;
+  if (client == null) return null;
+  return fetchPlatformUsage(client);
+});
+
 final xIngestSettingsProvider = FutureProvider<XIngestSettings?>((ref) async {
   if (!ref.watch(isAdminProvider)) return null;
   return ref.watch(adminRepositoryProvider).fetchXIngestSettings();
 });
 
-final xIngestAccountsProvider =
-    FutureProvider<List<XIngestAccount>>((ref) async {
+final xIngestAccountsProvider = FutureProvider<List<XIngestAccount>>((
+  ref,
+) async {
   if (!ref.watch(isAdminProvider)) return [];
   return ref.watch(adminRepositoryProvider).fetchXIngestAccounts();
 });
@@ -262,6 +286,4 @@ class JuntaSelectedModule extends Notifier<JuntaModule> {
 }
 
 final juntaSelectedModuleProvider =
-    NotifierProvider<JuntaSelectedModule, JuntaModule>(
-  JuntaSelectedModule.new,
-);
+    NotifierProvider<JuntaSelectedModule, JuntaModule>(JuntaSelectedModule.new);

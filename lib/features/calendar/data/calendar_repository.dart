@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -17,6 +18,20 @@ class CalendarRemoteUnavailableException implements Exception {}
 class CalendarIconTooLargeException implements Exception {}
 
 class CalendarCoverTooLargeException implements Exception {}
+
+class ReusableEventCover {
+  const ReusableEventCover({
+    required this.url,
+    required this.eventTitle,
+    this.credit,
+    this.organizerLabel,
+  });
+
+  final String url;
+  final String eventTitle;
+  final String? credit;
+  final String? organizerLabel;
+}
 
 class CalendarOrganizerLogoValidationException implements Exception {
   const CalendarOrganizerLogoValidationException();
@@ -154,6 +169,67 @@ class CalendarRepository {
     return _fetchBetween(start, end);
   }
 
+  /// Publicados y pendientes que tocan [start, end) (incluye besamanos que
+  /// empezaron antes), para avisar de repetidos al importar.
+  Future<List<CalendarEvent>> fetchForDuplicateCheck(
+    DateTime start,
+    DateTime end,
+  ) async {
+    if (_client == null) {
+      return mockCalendarEvents
+          .where((e) => eventOverlapsRange(e, start, end))
+          .toList();
+    }
+    final rows = await _client!
+        .from('calendar_events')
+        .select('*, profiles!created_by(handle, display_name)')
+        .inFilter('status', const ['published', 'pending_review'])
+        .gte(
+          'starts_at',
+          start.subtract(const Duration(days: 31)).toUtc().toIso8601String(),
+        )
+        .lt('starts_at', end.toUtc().toIso8601String())
+        .order('starts_at', ascending: true)
+        .limit(2000);
+    return [for (final row in rows as List<dynamic>) _fromRow(row)];
+  }
+
+  /// Lugares que ya usó esta hermandad en eventos anteriores, para autorrellenar
+  /// «Lugar». Busca por tablón si lo hay y, si no, por el nombre del organizador.
+  /// Orden: el más repetido primero y, a igualdad, el más reciente. Máximo 3.
+  Future<List<String>> fetchRecentLocations({
+    required String organizer,
+    String? hermandadTopicId,
+    String? excludeEventId,
+  }) async {
+    final topicId = hermandadTopicId?.trim() ?? '';
+    final label = organizer.trim().replaceAll(RegExp(r'[%_]'), '');
+    if (topicId.isEmpty && label.length < 3) return const [];
+    if (_client == null) {
+      return rankRecentLocations([
+        for (final e in mockCalendarEvents)
+          if (e.id != excludeEventId &&
+              (topicId.isNotEmpty
+                  ? e.hermandadTopicId == topicId
+                  : (e.organizerLabel ?? '').toLowerCase() == label.toLowerCase()))
+            e.location ?? '',
+      ]);
+    }
+    var query = _client!
+        .from('calendar_events')
+        .select('id, location')
+        .neq('location', '')
+        .neq('status', 'rejected');
+    query = topicId.isNotEmpty
+        ? query.eq('hermandad_topic_id', topicId)
+        : query.ilike('organizer_label', label);
+    final rows = await query.order('starts_at', ascending: false).limit(60);
+    return rankRecentLocations([
+      for (final row in rows as List<dynamic>)
+        if ((row as Map)['id'] != excludeEventId) '${row['location'] ?? ''}',
+    ]);
+  }
+
   List<CalendarEvent> _mockForMonth(DateTime month) {
     final start = DateTime(month.year, month.month, 1);
     final end = DateTime(month.year, month.month + 1, 1);
@@ -182,7 +258,6 @@ class CalendarRepository {
           .from('calendar_events')
           .select(select)
           .eq('status', 'published')
-          .inFilter('event_type', const ['besamanos', 'besapies'])
           .lt('starts_at', startIso)
           .gte('span_until', _calendarDate(start))
           .order('starts_at', ascending: true);
@@ -240,6 +315,9 @@ class CalendarRepository {
     SeasonPaso paso = SeasonPaso.ambos,
     int? seasonNumber,
     bool withRetranqueo = false,
+    /// false = sin aviso push al crear/publicar (importación masiva). Null = lo
+    /// de siempre. Necesita supabase/calendar_event_silent_import.sql.
+    bool? notifyOnPublish,
   }) async {
     if (_client == null) throw CalendarRemoteUnavailableException();
 
@@ -269,6 +347,7 @@ class CalendarRepository {
           'paso': paso.dbValue,
           'season_n': ?seasonNumber,
           'with_retranqueo': withRetranqueo,
+          if (notifyOnPublish == false) 'notify_on_publish': false,
         })
         .select('*, profiles!created_by(handle, display_name)')
         .single();
@@ -445,7 +524,8 @@ class CalendarRepository {
     }
 
     final safeExtension = extension.toLowerCase().replaceAll('.', '');
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}.$safeExtension';
+    final hash = sha256.convert(bytes).toString();
+    final fileName = '$hash.$safeExtension';
     final path = '$userId/$fileName';
 
     await _client!.storage
@@ -459,7 +539,45 @@ class CalendarRepository {
     final publicUrl = _client!.storage
         .from(_eventCoversBucket)
         .getPublicUrl(path);
-    return '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
+    return '$publicUrl?v=${hash.substring(0, 12)}';
+  }
+
+  Future<List<ReusableEventCover>> fetchReusableEventCovers({
+    int limit = 80,
+  }) async {
+    if (_client == null) {
+      return _reusableCoversFromEvents(mockCalendarEvents, limit: limit);
+    }
+
+    final rows = await _client!
+        .from('calendar_events')
+        .select(
+          'title, organizer_label, cover_image_url, cover_image_credit, updated_at, created_at',
+        )
+        .not('cover_image_url', 'is', null)
+        .neq('cover_image_url', '')
+        .order('updated_at', ascending: false, nullsFirst: false)
+        .limit(limit);
+
+    final seen = <String>{};
+    final covers = <ReusableEventCover>[];
+    for (final raw in rows) {
+      final row = Map<String, dynamic>.from(raw);
+      final url = (row['cover_image_url'] as String?)?.trim() ?? '';
+      final identity = url.split('?').first;
+      if (identity.isEmpty || !seen.add(identity)) continue;
+      final credit = (row['cover_image_credit'] as String?)?.trim();
+      final organizer = (row['organizer_label'] as String?)?.trim();
+      covers.add(
+        ReusableEventCover(
+          url: url,
+          eventTitle: (row['title'] as String?)?.trim() ?? 'Evento',
+          credit: credit?.isEmpty == true ? null : credit,
+          organizerLabel: organizer?.isEmpty == true ? null : organizer,
+        ),
+      );
+    }
+    return covers;
   }
 
   Future<List<CalendarEvent>> searchEvents(
@@ -1207,6 +1325,50 @@ class CalendarRepository {
   }
 }
 
+List<ReusableEventCover> _reusableCoversFromEvents(
+  List<CalendarEvent> events, {
+  required int limit,
+}) {
+  final seen = <String>{};
+  final covers = <ReusableEventCover>[];
+  for (final event in events) {
+    final url = event.coverImageUrl?.trim() ?? '';
+    final identity = url.split('?').first;
+    if (identity.isEmpty || !seen.add(identity)) continue;
+    covers.add(
+      ReusableEventCover(
+        url: url,
+        eventTitle: event.title,
+        credit: event.coverImageCredit,
+        organizerLabel: event.organizerLabel,
+      ),
+    );
+    if (covers.length >= limit) break;
+  }
+  return covers;
+}
+
 CalendarRepository createCalendarRepository() {
   return CalendarRepository(client: SupabaseBootstrap.client);
+}
+
+/// Lugares distintos (sin tildes ni mayúsculas), por frecuencia y luego por
+/// recencia. Igual que `rankLocations` en la web de admin.
+List<String> rankRecentLocations(List<String> recentFirst, {int max = 3}) {
+  final byKey = <String, ({String label, int count, int firstSeen})>{};
+  for (var i = 0; i < recentFirst.length; i++) {
+    final label = recentFirst[i].replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (label.isEmpty) continue;
+    final key = normalizeOrganizerKey(label);
+    final hit = byKey[key];
+    byKey[key] = hit == null
+        ? (label: label, count: 1, firstSeen: i)
+        : (label: hit.label, count: hit.count + 1, firstSeen: hit.firstSeen);
+  }
+  final list = byKey.values.toList()
+    ..sort((a, b) {
+      final byCount = b.count.compareTo(a.count);
+      return byCount != 0 ? byCount : a.firstSeen.compareTo(b.firstSeen);
+    });
+  return [for (final x in list.take(max)) x.label];
 }

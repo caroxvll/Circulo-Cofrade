@@ -3,10 +3,15 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import {
   NOTICIAS_RELATED_OPTIONS,
+  NewsPlacement,
   NewsTopic,
   ScheduledNews,
 } from '../../core/news/news.models';
 import { NewsService } from '../../core/news/news.service';
+import { OrganizerLogo } from '../../core/events/events.models';
+import { EventsService, matchOrganizerLogo } from '../../core/events/events.service';
+import { ParsedNews, buildNewsPrompt, parseNewsList } from './news-import';
+import { normalizeText } from '../events/event-import.parser';
 import { formatDateTime } from '../../core/utils/date';
 import {
   MdWrapKind,
@@ -25,6 +30,7 @@ type NewsTab = 'compose' | 'published' | 'scheduled';
 })
 export class NewsPageComponent implements OnInit {
   private readonly api = inject(NewsService);
+  private readonly eventsApi = inject(EventsService);
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly tab = signal<NewsTab>('compose');
@@ -57,14 +63,42 @@ export class NewsPageComponent implements OnInit {
     return this.api.relatedLabel(this.relatedForumId || null);
   });
 
+  // ── Redactar con ChatGPT ────────────────────────────────────────────────
+  readonly showAi = signal(false);
+  readonly aiCopyState = signal<'idle' | 'copied' | 'manual'>('idle');
+  readonly aiManualPrompt = signal('');
+  readonly aiNote = signal<string | null>(null);
+  aiText = '';
+  /** Noticias que devolvió ChatGPT, para ir publicándolas una a una. */
+  readonly aiQueue = signal<ParsedNews[]>([]);
+  /** Índice de la noticia cargada ahora en el formulario (-1 = ninguna). */
+  readonly aiCurrent = signal(-1);
+  /** Índices ya publicadas o programadas. */
+  readonly aiDone = signal<Set<number>>(new Set());
+  /** Índices descartadas. */
+  readonly aiSkipped = signal<Set<number>>(new Set());
+
+  // ── Escudo de hermandad como portada ────────────────────────────────────
+  /** Escudos de la biblioteca (tablones y organizadores con logo). */
+  readonly crests = signal<OrganizerLogo[]>([]);
+  readonly crestPickerOpen = signal(false);
+  /** Escudo sugerido por la hermandad que detectó ChatGPT. */
+  readonly suggestedCrest = signal<OrganizerLogo | null>(null);
+  crestQuery = '';
+  private crestsLoad: Promise<void> | null = null;
+
   title = '';
   body = '';
+  /** Dónde sale: canal Noticias o solo «Para ti» de Comunidad. */
+  placement: NewsPlacement = 'noticias';
   relatedForumId = '';
   coverImageUrl = '';
   scheduleMode = false;
   scheduledLocal = '';
   /** Si edita una publicada. */
   editingTopicId: string | null = null;
+  /** La publicada que se edita es de «Para ti». */
+  editingIsEditorial = false;
   /** Si edita una programada. */
   editingScheduledId: string | null = null;
 
@@ -104,6 +138,14 @@ export class NewsPageComponent implements OnInit {
       textarea.focus();
       textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
     });
+  }
+
+  setPlacement(value: NewsPlacement): void {
+    if (this.editingTopicId || this.editingScheduledId) return;
+    this.placement = value;
+    // «Para ti» publica al momento: no se programa ni lleva etiqueta.
+    if (value === 'para_ti') this.scheduleMode = false;
+    this.previewTick.update((n) => n + 1);
   }
 
   togglePreview(): void {
@@ -149,6 +191,154 @@ export class NewsPageComponent implements OnInit {
     this.previewTick.update((n) => n + 1);
   }
 
+  // ── Redactar con ChatGPT ────────────────────────────────────────────────
+
+  toggleAi(): void {
+    this.showAi.update((v) => !v);
+    if (this.showAi()) void this.loadCrests();
+  }
+
+  async copyNewsPrompt(): Promise<void> {
+    let names: string[] = [];
+    try {
+      names = (await this.eventsApi.listHermandadBoards()).map((b) => b.name);
+    } catch {
+      // Sin lista también vale: solo se pierde el nombre exacto de la hermandad.
+    }
+    const prompt = buildNewsPrompt(names);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      this.aiManualPrompt.set('');
+      this.aiCopyState.set('copied');
+      setTimeout(() => this.aiCopyState.set('idle'), 4000);
+    } catch {
+      this.aiManualPrompt.set(prompt);
+      this.aiCopyState.set('manual');
+    }
+  }
+
+  async applyAi(): Promise<void> {
+    this.error.set(null);
+    this.aiNote.set(null);
+    const list = parseNewsList(this.aiText);
+    if (!list.length) {
+      this.error.set('Pega primero la respuesta de ChatGPT.');
+      return;
+    }
+    if (
+      (this.title.trim() || this.body.trim()) &&
+      !confirm('¿Sustituir el título y el cuerpo que ya has escrito por los de ChatGPT?')
+    ) {
+      return;
+    }
+    this.aiQueue.set(list);
+    this.aiDone.set(new Set());
+    this.aiSkipped.set(new Set());
+    this.aiText = '';
+    await this.loadQueued(0);
+  }
+
+  /** Rellena el formulario con la noticia `index` de la lista de ChatGPT. */
+  async loadQueued(index: number): Promise<void> {
+    const news = this.aiQueue()[index];
+    if (!news) return;
+    if (this.isEditing()) this.resetForm();
+    this.title = news.title.slice(0, 160);
+    this.body = news.body;
+    this.relatedForumId = news.relatedForumId || '';
+    this.coverImageUrl = '';
+    this.aiCurrent.set(index);
+    await this.loadCrests();
+    const crest = news.hermandad ? matchOrganizerLogo(news.hermandad, this.crests()) : null;
+    this.suggestedCrest.set(crest);
+    const total = this.aiQueue().length;
+    const notes: string[] = [
+      total > 1
+        ? `Noticia ${index + 1} de ${total} cargada: revísala y publícala; después se cargará la siguiente.`
+        : 'Noticia rellenada: revísala antes de publicar.',
+    ];
+    if (news.hermandad && !crest) notes.push(`No hay escudo en la biblioteca para «${news.hermandad}».`);
+    this.aiNote.set(notes.join(' '));
+    this.tab.set('compose');
+    this.previewTick.update((n) => n + 1);
+  }
+
+  /** Siguiente noticia de la lista que no se ha publicado ni descartado. */
+  private nextQueuedIndex(after: number): number {
+    const queue = this.aiQueue();
+    const done = this.aiDone();
+    const skipped = this.aiSkipped();
+    for (let k = 1; k <= queue.length; k++) {
+      const i = (after + k) % queue.length;
+      if (!done.has(i) && !skipped.has(i)) return i;
+    }
+    return -1;
+  }
+
+  skipQueued(): void {
+    const current = this.aiCurrent();
+    if (current < 0) return;
+    this.aiSkipped.update((set) => new Set(set).add(current));
+    const next = this.nextQueuedIndex(current);
+    if (next >= 0) {
+      void this.loadQueued(next);
+    } else {
+      this.resetForm();
+      this.aiCurrent.set(-1);
+    }
+  }
+
+  clearQueue(): void {
+    this.aiQueue.set([]);
+    this.aiCurrent.set(-1);
+    this.aiDone.set(new Set());
+    this.aiSkipped.set(new Set());
+    this.aiNote.set(null);
+  }
+
+  queueState(i: number): 'done' | 'skipped' | 'current' | 'pending' {
+    if (this.aiDone().has(i)) return 'done';
+    if (this.aiSkipped().has(i)) return 'skipped';
+    if (this.aiCurrent() === i) return 'current';
+    return 'pending';
+  }
+
+  // ── Escudo como portada ─────────────────────────────────────────────────
+
+  private loadCrests(): Promise<void> {
+    this.crestsLoad ??= this.eventsApi
+      .searchOrganizerLogos('', 1000)
+      .then((list) =>
+        this.crests.set(
+          list
+            .filter((l) => !!l.logoUrl)
+            .sort((a, b) => a.displayLabel.localeCompare(b.displayLabel, 'es')),
+        ),
+      )
+      .catch(() => this.crests.set([]));
+    return this.crestsLoad;
+  }
+
+  toggleCrestPicker(): void {
+    this.crestPickerOpen.update((v) => !v);
+    if (this.crestPickerOpen()) void this.loadCrests();
+  }
+
+  filteredCrests(): OrganizerLogo[] {
+    const q = normalizeText(this.crestQuery);
+    const list = q
+      ? this.crests().filter((c) => normalizeText(c.displayLabel).includes(q))
+      : this.crests();
+    return list.slice(0, 24);
+  }
+
+  useCrest(crest: OrganizerLogo): void {
+    this.coverImageUrl = crest.logoUrl;
+    this.crestPickerOpen.set(false);
+    this.crestQuery = '';
+    this.previewTick.update((n) => n + 1);
+  }
+
   async submit(): Promise<void> {
     if (!this.canManage()) return;
     this.busy.set(true);
@@ -166,8 +356,16 @@ export class NewsPageComponent implements OnInit {
       };
 
       if (this.editingTopicId) {
-        await this.api.updatePublished(this.editingTopicId, payload);
-        this.ok.set('Noticia actualizada.');
+        await this.api.updatePublished(this.editingTopicId, payload, this.editingIsEditorial);
+        this.ok.set(this.editingIsEditorial ? 'Publicación de Para ti actualizada.' : 'Noticia actualizada.');
+        this.tab.set('published');
+      } else if (this.placement === 'para_ti') {
+        const topic = await this.api.publishEditorial(payload);
+        this.ok.set(
+          topic.status === 'published'
+            ? 'Publicada en Para ti.'
+            : 'Enviada a revisión: saldrá en Para ti cuando se apruebe.',
+        );
         this.tab.set('published');
       } else if (this.editingScheduledId) {
         await this.api.updateScheduled(this.editingScheduledId, {
@@ -189,8 +387,21 @@ export class NewsPageComponent implements OnInit {
         );
         this.tab.set('published');
       }
+      const fromQueue = !this.editingTopicId && !this.editingScheduledId ? this.aiCurrent() : -1;
       this.resetForm();
       await this.reload();
+      if (fromQueue >= 0) {
+        this.aiDone.update((set) => new Set(set).add(fromQueue));
+        const next = this.nextQueuedIndex(fromQueue);
+        if (next >= 0) {
+          const saved = this.ok();
+          await this.loadQueued(next);
+          this.ok.set(`${saved ?? 'Guardada.'} Cargada la siguiente de la lista.`);
+        } else {
+          this.aiCurrent.set(-1);
+          this.ok.set(`${this.ok() ?? 'Guardada.'} Ya has terminado la lista de ChatGPT.`);
+        }
+      }
     } catch (err) {
       this.error.set(this.errMsg(err, 'No se pudo guardar la noticia'));
     } finally {
@@ -200,6 +411,8 @@ export class NewsPageComponent implements OnInit {
 
   startEditPublished(item: NewsTopic): void {
     this.editingTopicId = item.id;
+    this.editingIsEditorial = item.isEditorial;
+    this.placement = item.isEditorial ? 'para_ti' : 'noticias';
     this.editingScheduledId = null;
     this.title = item.title;
     this.body = item.body;
@@ -216,6 +429,8 @@ export class NewsPageComponent implements OnInit {
   startEditScheduled(item: ScheduledNews): void {
     if (item.status !== 'scheduled') return;
     this.editingScheduledId = item.id;
+    this.editingIsEditorial = false;
+    this.placement = 'noticias';
     this.editingTopicId = null;
     this.title = item.title;
     this.body = item.body;
@@ -236,7 +451,8 @@ export class NewsPageComponent implements OnInit {
   }
 
   publishedForUnify(): NewsTopic[] {
-    return this.published().filter((item) => item.status === 'published');
+    // Solo se unen noticias del canal, no las de «Para ti».
+    return this.published().filter((item) => item.status === 'published' && !item.isEditorial);
   }
 
   async unifySelected(): Promise<void> {
@@ -288,7 +504,7 @@ export class NewsPageComponent implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.api.deletePublished(item.id);
+      await this.api.deletePublished(item.id, item.isEditorial);
       if (this.editingTopicId === item.id) this.resetForm();
       this.ok.set('Noticia eliminada.');
       await this.reload();
@@ -374,6 +590,10 @@ export class NewsPageComponent implements OnInit {
     this.scheduledLocal = '';
     this.editingTopicId = null;
     this.editingScheduledId = null;
+    this.editingIsEditorial = false;
+    // Se mantiene el destino elegido para la siguiente (útil al ir por la lista de ChatGPT).
+    this.suggestedCrest.set(null);
+    this.aiNote.set(null);
     this.previewTick.update((n) => n + 1);
   }
 

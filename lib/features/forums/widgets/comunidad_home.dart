@@ -61,11 +61,7 @@ import 'para_ti_live_events_band.dart';
 
 /// Portada de Comunidad: lo que se mueve, lo que sigues y los foros.
 class ComunidadHome extends ConsumerStatefulWidget {
-  const ComunidadHome({
-    super.key,
-    required this.forums,
-    this.noticias,
-  });
+  const ComunidadHome({super.key, required this.forums, this.noticias});
 
   final List<ForumCategory> forums;
   final ForumCategory? noticias;
@@ -87,7 +83,7 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
   Widget build(BuildContext context) {
     final historiasOn =
         ref.watch(historiasHubEnabledProvider).asData?.value == true ||
-            ref.watch(isAdminProvider);
+        ref.watch(isAdminProvider);
     final labels = [
       'Para ti',
       'Siguiendo',
@@ -152,9 +148,8 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
           labels: [for (final filter in _ForYouFilter.values) filter.label],
           icons: [for (final filter in _ForYouFilter.values) filter.icon],
           selectedIndex: _forYouFilter.index,
-          onChanged: (index) => setState(
-            () => _forYouFilter = _ForYouFilter.values[index],
-          ),
+          onChanged: (index) =>
+              setState(() => _forYouFilter = _ForYouFilter.values[index]),
         ),
         const Divider(height: 1, thickness: 1, color: AppColors.border),
         if (_forYouFilter == _ForYouFilter.todo) const ParaTiLiveEventsBand(),
@@ -251,9 +246,9 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
       ParaTiCuaresmaTweet(:final update) => _ParaTiEventTweet(update: update),
       ParaTiSsLive(:final update) => _ParaTiLiveUpdate(update: update),
       ParaTiHotTopic(:final topic, :final activityAt) => _SeasonPulseCard(
-          topic: topic,
-          activityAt: activityAt,
-        ),
+        topic: topic,
+        activityAt: activityAt,
+      ),
       ParaTiEditorial(:final topic) => _ParaTiEditorialCard(topic: topic),
     };
   }
@@ -282,7 +277,7 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
         ref.watch(calendarShowBoardLinkProvider).asData?.value == true;
     final hermandades = boardsPublic
         ? (ref.watch(followedHermandadBoardsProvider).asData?.value ??
-            const <FollowedTopic>[])
+              const <FollowedTopic>[])
         : const <FollowedTopic>[];
     final hashtagsAsync = ref.watch(followedHashtagsProvider);
     final hashtags = (hashtagsAsync.asData?.value.toList() ?? <String>[])
@@ -292,11 +287,13 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
         .toList();
     final hermandadFollowingEnabled =
         ref.watch(hermandadFollowingEnabledProvider).asData?.value ?? false;
-    final boards = topics.asData?.value
+    final boards =
+        topics.asData?.value
             .where((topic) => !topic.isHermandadBoard)
             .toList() ??
         const <FollowedTopic>[];
-    final published = digests.asData?.value
+    final published =
+        digests.asData?.value
             .where((group) => group.sections.isNotEmpty)
             .toList() ??
         const <HermandadDigest>[];
@@ -332,7 +329,8 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
     final waiting =
         (boardsPublic && digests.isLoading && published.isEmpty) ||
         (posts.isLoading && personPosts.isEmpty);
-    final hasFeed = visibleBoards.isNotEmpty ||
+    final hasFeed =
+        visibleBoards.isNotEmpty ||
         visibleDigests.isNotEmpty ||
         visiblePosts.isNotEmpty;
 
@@ -344,9 +342,8 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
           selectedIndex: followingFilters
               .indexOf(filter)
               .clamp(0, followingFilters.length - 1),
-          onChanged: (index) => setState(
-            () => _followingFilter = followingFilters[index],
-          ),
+          onChanged: (index) =>
+              setState(() => _followingFilter = followingFilters[index]),
         ),
       ),
       if (people.isEmpty && hermandades.isEmpty && profiles.hasValue)
@@ -356,7 +353,7 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
             text: hermandadFollowingEnabled
                 ? 'Sigue una hermandad o un cofrade y aparecerá aquí.'
                 : 'Sigue a un cofrade y aparecerá aquí. '
-                    'Elegir hermandad llega en breve.',
+                      'Elegir hermandad llega en breve.',
             actionLabel: hermandadFollowingEnabled ? 'Elegir' : null,
             onAction: hermandadFollowingEnabled
                 ? () => openHermandadPicker(context, ref)
@@ -406,9 +403,7 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
           ),
         )
       else if (!hasFeed && posts.hasValue && digests.hasValue)
-        SliverToBoxAdapter(
-          child: _EmptyNote(text: filter.emptyLabel),
-        )
+        SliverToBoxAdapter(child: _EmptyNote(text: filter.emptyLabel))
       else if (activity.isNotEmpty) ...[
         const SliverToBoxAdapter(
           child: _SectionTitle(title: 'Actividad reciente', top: 18),
@@ -513,9 +508,19 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
   }
 
   List<Widget> _forumsSlivers(BuildContext context) {
-    final latest = <_Activity>[
-      for (final forum in widget.forums) _Activity.fromForum(forum),
-    ].where((item) => item.hasTopic).take(5).toList();
+    // El foro más animado (temas + mensajes); solo si hay más de uno con vida.
+    String? liveliestId;
+    var best = 0;
+    var alive = 0;
+    for (final forum in widget.forums) {
+      final score = forum.topicCount + forum.messageCount;
+      if (score > 0) alive++;
+      if (score > best) {
+        best = score;
+        liveliestId = forum.id;
+      }
+    }
+    if (alive < 2) liveliestId = null;
 
     return [
       SliverPadding(
@@ -525,47 +530,17 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {
             final forum = widget.forums[index];
+            final activity = _Activity.fromForum(forum);
             return _ForumDirectoryCard(
               forum: forum,
-              onTap: () => pushForumTopicsList(
-                context,
-                ref,
-                forumId: forum.id,
-              ),
+              activity: activity.hasTopic ? activity : null,
+              liveliest: forum.id == liveliestId,
+              onTap: () => pushForumTopicsList(context, ref, forumId: forum.id),
+              onOpenTopic: () => _openTopic(context, activity),
             );
           },
         ),
       ),
-      if (latest.isNotEmpty) ...[
-        const SliverToBoxAdapter(
-          child: _SectionTitle(title: 'En conversación', top: 22),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          sliver: SliverToBoxAdapter(
-            child: _SurfaceCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  for (var i = 0; i < latest.length; i++) ...[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        indent: 14,
-                        endIndent: 14,
-                        color: AppColors.border.withValues(alpha: 0.9),
-                      ),
-                    _LatestTopicRow(
-                      item: latest[i],
-                      onTap: () => _openTopic(context, latest[i]),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
     ];
   }
 
@@ -579,12 +554,7 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
       context.push(forumTopicLocation(item.forum.id, topicId));
       return;
     }
-    pushForumTopic(
-      context,
-      ref,
-      forumId: item.forum.id,
-      topicId: topicId,
-    );
+    pushForumTopic(context, ref, forumId: item.forum.id, topicId: topicId);
   }
 }
 
@@ -611,9 +581,7 @@ class _Activity {
   final String excerpt;
 
   bool get hasTopic =>
-      topicId != null &&
-      topicId!.isNotEmpty &&
-      title.isNotEmpty;
+      topicId != null && topicId!.isNotEmpty && title.isNotEmpty;
 
   _ForYouKind get kind {
     if (isNoticiasForum(forum.id)) return _ForYouKind.noticias;
@@ -626,81 +594,79 @@ enum _FollowingFilter { todo, noticias, cultos, actos, patrimonio, temas }
 
 extension on _FollowingFilter {
   String get label => switch (this) {
-        _FollowingFilter.todo => 'Todo',
-        _FollowingFilter.noticias => 'Noticias',
-        _FollowingFilter.cultos => 'Cultos',
-        _FollowingFilter.actos => 'Actos',
-        _FollowingFilter.patrimonio => 'Patrimonio',
-        _FollowingFilter.temas => 'Temas',
-      };
+    _FollowingFilter.todo => 'Todo',
+    _FollowingFilter.noticias => 'Noticias',
+    _FollowingFilter.cultos => 'Cultos',
+    _FollowingFilter.actos => 'Actos',
+    _FollowingFilter.patrimonio => 'Patrimonio',
+    _FollowingFilter.temas => 'Temas',
+  };
 
   IconData get icon => switch (this) {
-        _FollowingFilter.todo => Icons.local_fire_department,
-        _FollowingFilter.noticias => Icons.article_outlined,
-        _FollowingFilter.cultos => Icons.church_outlined,
-        _FollowingFilter.actos => Icons.event_outlined,
-        _FollowingFilter.patrimonio => Icons.account_balance_outlined,
-        _FollowingFilter.temas => Icons.forum_outlined,
-      };
+    _FollowingFilter.todo => Icons.local_fire_department,
+    _FollowingFilter.noticias => Icons.article_outlined,
+    _FollowingFilter.cultos => Icons.church_outlined,
+    _FollowingFilter.actos => Icons.event_outlined,
+    _FollowingFilter.patrimonio => Icons.account_balance_outlined,
+    _FollowingFilter.temas => Icons.forum_outlined,
+  };
 
   String? get officialCategory => switch (this) {
-        _FollowingFilter.noticias => 'noticia',
-        _FollowingFilter.cultos => 'culto',
-        _FollowingFilter.actos => 'acto',
-        _FollowingFilter.patrimonio => 'patrimonio',
-        _FollowingFilter.todo || _FollowingFilter.temas => null,
-      };
+    _FollowingFilter.noticias => 'noticia',
+    _FollowingFilter.cultos => 'culto',
+    _FollowingFilter.actos => 'acto',
+    _FollowingFilter.patrimonio => 'patrimonio',
+    _FollowingFilter.todo || _FollowingFilter.temas => null,
+  };
 
   /// Solo tienen sentido con tablones de hermandad activos.
   bool get isHermandadBoardOnly => switch (this) {
-        _FollowingFilter.cultos ||
-        _FollowingFilter.actos ||
-        _FollowingFilter.patrimonio =>
-          true,
-        _ => false,
-      };
+    _FollowingFilter.cultos ||
+    _FollowingFilter.actos ||
+    _FollowingFilter.patrimonio => true,
+    _ => false,
+  };
 
   String get emptyLabel => switch (this) {
-        _FollowingFilter.todo => 'Hoy no hay nada nuevo en lo que sigues.',
-        _FollowingFilter.noticias => 'No hay noticias nuevas en lo que sigues.',
-        _FollowingFilter.cultos => 'No hay cultos nuevos en lo que sigues.',
-        _FollowingFilter.actos => 'No hay actos nuevos en lo que sigues.',
-        _FollowingFilter.patrimonio =>
-          'No hay patrimonio nuevo en lo que sigues.',
-        _FollowingFilter.temas => 'No hay temas nuevos en lo que sigues.',
-      };
+    _FollowingFilter.todo => 'Hoy no hay nada nuevo en lo que sigues.',
+    _FollowingFilter.noticias => 'No hay noticias nuevas en lo que sigues.',
+    _FollowingFilter.cultos => 'No hay cultos nuevos en lo que sigues.',
+    _FollowingFilter.actos => 'No hay actos nuevos en lo que sigues.',
+    _FollowingFilter.patrimonio => 'No hay patrimonio nuevo en lo que sigues.',
+    _FollowingFilter.temas => 'No hay temas nuevos en lo que sigues.',
+  };
 }
 
 enum _ForYouFilter { todo, noticias, temas }
 
 extension on _ForYouFilter {
   String get label => switch (this) {
-        _ForYouFilter.todo => 'Todo',
-        _ForYouFilter.noticias => 'Noticias',
-        _ForYouFilter.temas => 'Temas',
-      };
+    _ForYouFilter.todo => 'Todo',
+    _ForYouFilter.noticias => 'Noticias',
+    _ForYouFilter.temas => 'Temas',
+  };
 
   IconData get icon => switch (this) {
-        _ForYouFilter.todo => Icons.local_fire_department,
-        _ForYouFilter.noticias => Icons.article_outlined,
-        _ForYouFilter.temas => Icons.forum_outlined,
-      };
+    _ForYouFilter.todo => Icons.local_fire_department,
+    _ForYouFilter.noticias => Icons.article_outlined,
+    _ForYouFilter.temas => Icons.forum_outlined,
+  };
 
   String get emptyLabel => switch (this) {
-        _ForYouFilter.todo => 'Cuando haya temas nuevos, aparecerán aquí.',
-        _ForYouFilter.noticias => 'No hay noticias nuevas en tu inicio.',
-        _ForYouFilter.temas => 'No hay temas nuevos en tu inicio.',
-      };
+    _ForYouFilter.todo => 'Cuando haya temas nuevos, aparecerán aquí.',
+    _ForYouFilter.noticias => 'No hay noticias nuevas en tu inicio.',
+    _ForYouFilter.temas => 'No hay temas nuevos en tu inicio.',
+  };
 }
 
 enum _ForYouKind { noticias, temas, hermandad }
 
 extension on _ForYouKind {
   bool matches(_ForYouFilter filter) => switch (filter) {
-        _ForYouFilter.todo => true,
-        _ForYouFilter.noticias => this == _ForYouKind.noticias,
-        _ForYouFilter.temas => this == _ForYouKind.temas,
-      };
+    _ForYouFilter.todo => true,
+    _ForYouFilter.noticias => this == _ForYouKind.noticias,
+    _ForYouFilter.temas => this == _ForYouKind.temas,
+  };
 }
 
 class _ComunidadHeader extends StatelessWidget {
@@ -766,15 +732,17 @@ class _ComunidadTabs extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
-                        style: AppTypography.bodyMedium(
-                          color: index == i
-                              ? AppColors.burgundy
-                              : AppColors.textMuted,
-                        ).copyWith(
-                          fontWeight:
-                              index == i ? FontWeight.w700 : FontWeight.w500,
-                          fontSize: compact ? 12.5 : 14.5,
-                        ),
+                        style:
+                            AppTypography.bodyMedium(
+                              color: index == i
+                                  ? AppColors.burgundy
+                                  : AppColors.textMuted,
+                            ).copyWith(
+                              fontWeight: index == i
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              fontSize: compact ? 12.5 : 14.5,
+                            ),
                       ),
                       const SizedBox(height: 8),
                       AnimatedContainer(
@@ -865,10 +833,7 @@ class _ParaTiEventTweet extends StatelessWidget {
                           'En directo',
                           style: AppTypography.labelSmall(
                             color: const Color(0xFF2E7D32),
-                          ).copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
+                          ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -908,9 +873,7 @@ class _ParaTiLiveUpdate extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: AppColors.border),
-        ),
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -944,23 +907,23 @@ class _ParaTiEditorialCard extends StatelessWidget {
             processing: topic.hasProcessingEditorialVideo,
           )
         : urls.length > 1
-            ? EditorialPhotoStack.network(
-                urls: urls,
-                onTap: () => openEditorialPhotoGallery(
-                  context,
-                  urls,
-                  shareText: topic.title,
-                ),
-              )
-            : urls.isEmpty
-                ? null
-                : ForumPostImage(
-                    imageUrl: urls.first,
-                    shareText: topic.title,
-                    adaptiveOrientation: true,
-                    maxPreviewHeight: 560,
-                    showExpandHint: false,
-                  );
+        ? EditorialPhotoStack.network(
+            urls: urls,
+            onTap: () => openEditorialPhotoGallery(
+              context,
+              urls,
+              shareText: topic.title,
+            ),
+          )
+        : urls.isEmpty
+        ? null
+        : ForumPostImage(
+            imageUrl: urls.first,
+            shareText: topic.title,
+            adaptiveOrientation: true,
+            maxPreviewHeight: 560,
+            showExpandHint: false,
+          );
 
     return _TimelinePost(
       onTap: () => context.push('/foros/${topic.forumId}/tema/${topic.id}'),
@@ -994,10 +957,7 @@ class _ParaTiEditorialCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      [
-                        if (via.isNotEmpty) via,
-                        topic.timeAgo,
-                      ].join(' · '),
+                      [if (via.isNotEmpty) via, topic.timeAgo].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.labelSmall().copyWith(
@@ -1030,11 +990,7 @@ class _ParaTiEditorialCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          _PulsePostFace(
-            title: topic.title,
-            excerpt: excerpt,
-            media: media,
-          ),
+          _PulsePostFace(title: topic.title, excerpt: excerpt, media: media),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -1128,10 +1084,7 @@ class _SeasonPulseCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _OpenPostButton(
-                label: 'Ver',
-                onTap: () => _open(context, ref),
-              ),
+              _OpenPostButton(label: 'Ver', onTap: () => _open(context, ref)),
             ],
           ),
           const SizedBox(height: 10),
@@ -1164,12 +1117,7 @@ class _SeasonPulseCard extends ConsumerWidget {
   }
 
   void _open(BuildContext context, WidgetRef ref) {
-    pushForumTopic(
-      context,
-      ref,
-      forumId: topic.forumId,
-      topicId: topic.id,
-    );
+    pushForumTopic(context, ref, forumId: topic.forumId, topicId: topic.id);
   }
 
   String _prettyAuthor(ForumTopic topic) {
@@ -1259,8 +1207,7 @@ class _ConversationSlide extends ConsumerStatefulWidget {
   final Widget? footer;
 
   @override
-  ConsumerState<_ConversationSlide> createState() =>
-      _ConversationSlideState();
+  ConsumerState<_ConversationSlide> createState() => _ConversationSlideState();
 }
 
 class _ConversationSlideState extends ConsumerState<_ConversationSlide> {
@@ -1363,10 +1310,7 @@ class _ConversationSlideState extends ConsumerState<_ConversationSlide> {
               layoutBuilder: (current, previous) {
                 return Stack(
                   alignment: Alignment.topCenter,
-                  children: [
-                    ...previous,
-                    ?current,
-                  ],
+                  children: [...previous, ?current],
                 );
               },
               transitionBuilder: (child, animation) {
@@ -1524,10 +1468,7 @@ class _PulseDots extends StatelessWidget {
 }
 
 class _TopicActivityCard extends ConsumerWidget {
-  const _TopicActivityCard({
-    required this.item,
-    required this.onTap,
-  });
+  const _TopicActivityCard({required this.item, required this.onTap});
 
   final _Activity item;
   final VoidCallback onTap;
@@ -1538,13 +1479,13 @@ class _TopicActivityCard extends ConsumerWidget {
     final topic = topicId == null || topicId.isEmpty
         ? null
         : ref
-            .watch(
-              forumTopicProvider(
-                ForumTopicKey(forumId: item.forum.id, topicId: topicId),
-              ),
-            )
-            .asData
-            ?.value;
+              .watch(
+                forumTopicProvider(
+                  ForumTopicKey(forumId: item.forum.id, topicId: topicId),
+                ),
+              )
+              .asData
+              ?.value;
     final excerpt = plainTextForExcerpt(
       topic?.excerpt.trim().isNotEmpty == true ? topic!.excerpt : item.excerpt,
       maxLength: 180,
@@ -1612,11 +1553,7 @@ class _TopicActivityCard extends ConsumerWidget {
           const SizedBox(height: 10),
           _Chip(label: _chipLabel(topic)),
           const SizedBox(height: 8),
-          _PulsePostFace(
-            title: item.title,
-            excerpt: excerpt,
-            media: thumb,
-          ),
+          _PulsePostFace(title: item.title, excerpt: excerpt, media: thumb),
           if (topic != null) ...[
             const SizedBox(height: 12),
             Row(
@@ -1641,9 +1578,10 @@ class _TopicActivityCard extends ConsumerWidget {
 
   String _chipLabel(ForumTopic? topic) {
     return switch (item.kind) {
-      _ForYouKind.noticias => topic == null
-          ? 'Noticias'
-          : noticiasCategoryLabel(topic.relatedForumId),
+      _ForYouKind.noticias =>
+        topic == null
+            ? 'Noticias'
+            : noticiasCategoryLabel(topic.relatedForumId),
       _ForYouKind.hermandad => 'Hermandad',
       _ForYouKind.temas => item.forum.name,
     };
@@ -1686,11 +1624,8 @@ class _TopicActivityCard extends ConsumerWidget {
       if (urls.length > 1) {
         return EditorialPhotoStack.network(
           urls: urls,
-          onTap: () => openEditorialPhotoGallery(
-            context,
-            urls,
-            shareText: topic.title,
-          ),
+          onTap: () =>
+              openEditorialPhotoGallery(context, urls, shareText: topic.title),
         );
       }
     }
@@ -1703,20 +1638,13 @@ class _TopicActivityCard extends ConsumerWidget {
             filterQuality: FilterQuality.medium,
             cacheWidth: ImageDecodeCache.px(context, 176),
           )
-        : CofradeoNetworkImage(
-            url: source,
-            fit: BoxFit.cover,
-            cacheSize: 176,
-          );
+        : CofradeoNetworkImage(url: source, fit: BoxFit.cover, cacheSize: 176);
     return _TimelineMedia(source: source, image: image);
   }
 }
 
 class _TimelinePost extends StatelessWidget {
-  const _TimelinePost({
-    required this.onTap,
-    required this.child,
-  });
+  const _TimelinePost({required this.onTap, required this.child});
 
   final VoidCallback onTap;
   final Widget child;
@@ -1731,9 +1659,7 @@ class _TimelinePost extends StatelessWidget {
         highlightColor: AppColors.gold.withValues(alpha: 0.05),
         child: DecoratedBox(
           decoration: const BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: AppColors.border),
-            ),
+            border: Border(bottom: BorderSide(color: AppColors.border)),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -1753,7 +1679,8 @@ class _TimelineMedia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = image ??
+    final child =
+        image ??
         (topicCoverIsAsset(source)
             ? CofradeoAssetImage(
                 assetPath: source,
@@ -1769,11 +1696,7 @@ class _TimelineMedia extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        width: double.infinity,
-        height: 196,
-        child: child,
-      ),
+      child: SizedBox(width: double.infinity, height: 196, child: child),
     );
   }
 }
@@ -1802,9 +1725,8 @@ class _HashtagShelf extends StatelessWidget {
               return Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  onTap: () => context.push(
-                    '/buscar?q=${Uri.encodeComponent(label)}',
-                  ),
+                  onTap: () =>
+                      context.push('/buscar?q=${Uri.encodeComponent(label)}'),
                   borderRadius: BorderRadius.circular(99),
                   child: Ink(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1970,7 +1892,11 @@ class _AccountsRail extends ConsumerWidget {
                     shape: BoxShape.circle,
                     color: AppColors.burgundy.withValues(alpha: 0.06),
                   ),
-                  child: const Icon(Icons.add, color: AppColors.burgundy, size: 22),
+                  child: const Icon(
+                    Icons.add,
+                    color: AppColors.burgundy,
+                    size: 22,
+                  ),
                 ),
               );
             },
@@ -2010,7 +1936,9 @@ class _AccountBubble extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: gold ? AppColors.gold : AppColors.burgundy.withValues(alpha: 0.55),
+                  color: gold
+                      ? AppColors.gold
+                      : AppColors.burgundy.withValues(alpha: 0.55),
                   width: 1.4,
                 ),
               ),
@@ -2022,9 +1950,12 @@ class _AccountBubble extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: AppTypography.labelSmall(
-                color: AppColors.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w700, fontSize: 11, height: 1.1),
+              style: AppTypography.labelSmall(color: AppColors.textPrimary)
+                  .copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                    height: 1.1,
+                  ),
             ),
             if (caption.isNotEmpty)
               Text(
@@ -2054,7 +1985,8 @@ class _PersonPostCard extends StatelessWidget {
     final hermandad = profile.accountType.isBrotherhood;
     final preview = plainTextForExcerpt(activity.preview, maxLength: 160);
     final cover = activity.coverImageUrl?.trim();
-    final hasCover = cover != null && cover.isNotEmpty && !cover.startsWith('assets/');
+    final hasCover =
+        cover != null && cover.isNotEmpty && !cover.startsWith('assets/');
     final kind = activity.isTopic ? 'Publicó' : 'Respondió';
 
     return _SurfaceCard(
@@ -2091,7 +2023,9 @@ class _PersonPostCard extends StatelessWidget {
                         profile.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTypography.hermandadName().copyWith(fontSize: 18),
+                        style: AppTypography.hermandadName().copyWith(
+                          fontSize: 18,
+                        ),
                       ),
                       Text(
                         hermandad
@@ -2100,7 +2034,9 @@ class _PersonPostCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.labelSmall(
-                          color: hermandad ? AppColors.goldDark : AppColors.textMuted,
+                          color: hermandad
+                              ? AppColors.goldDark
+                              : AppColors.textMuted,
                         ).copyWith(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -2124,18 +2060,22 @@ class _PersonPostCard extends StatelessWidget {
               children: [
                 Text(
                   kind.toUpperCase(),
-                  style: AppTypography.labelSmall(color: AppColors.goldDark).copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                    fontSize: 10,
-                  ),
+                  style: AppTypography.labelSmall(color: AppColors.goldDark)
+                      .copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        fontSize: 10,
+                      ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   activity.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.newsHeadline().copyWith(fontSize: 20, height: 1.15),
+                  style: AppTypography.newsHeadline().copyWith(
+                    fontSize: 20,
+                    height: 1.15,
+                  ),
                 ),
                 if (preview.isNotEmpty) ...[
                   const SizedBox(height: 6),
@@ -2188,88 +2128,92 @@ class _HermandadLatestCard extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-          InkWell(
-            onTap: () => pushForumTopic(
-              context,
-              ref,
-              forumId: group.board.forumId,
-              topicId: group.board.topicId,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-              child: Row(
-                children: [
-                  _HermandadCrest(
-                    name: group.hermandadName,
-                    day: group.processionDay,
-                    iconImageUrl: group.board.iconImageUrl,
-                    size: 38,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          group.hermandadName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.hermandadName().copyWith(fontSize: 17, height: 1.05),
+                      InkWell(
+                        onTap: () => pushForumTopic(
+                          context,
+                          ref,
+                          forumId: group.board.forumId,
+                          topicId: group.board.topicId,
                         ),
-                        Text(
-                          'Hermandad · ${lead?.reply.timeAgo ?? group.processionDay ?? ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelSmall(
-                            color: AppColors.goldDark,
-                          ).copyWith(fontWeight: FontWeight.w700, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (lead != null)
-            InkWell(
-              onTap: () => _openSection(context, ref, lead),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Chip(
-                      label: officialCategoryLabel(
-                        lead.reply.officialCategory ?? 'noticia',
-                      ),
-                      gold: true,
-                    ),
-                    if (leadCopy != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        leadCopy.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.newsHeadline().copyWith(
-                          fontSize: 20,
-                          height: 1.15,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                          child: Row(
+                            children: [
+                              _HermandadCrest(
+                                name: group.hermandadName,
+                                day: group.processionDay,
+                                iconImageUrl: group.board.iconImageUrl,
+                                size: 38,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      group.hermandadName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.hermandadName()
+                                          .copyWith(fontSize: 17, height: 1.05),
+                                    ),
+                                    Text(
+                                      'Hermandad · ${lead?.reply.timeAgo ?? group.processionDay ?? ''}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          AppTypography.labelSmall(
+                                            color: AppColors.goldDark,
+                                          ).copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      if (leadCopy.body.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          leadCopy.body,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.bodyMedium().copyWith(height: 1.4),
+                      if (lead != null)
+                        InkWell(
+                          onTap: () => _openSection(context, ref, lead),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _Chip(
+                                  label: officialCategoryLabel(
+                                    lead.reply.officialCategory ?? 'noticia',
+                                  ),
+                                  gold: true,
+                                ),
+                                if (leadCopy != null) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    leadCopy.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.newsHeadline()
+                                        .copyWith(fontSize: 20, height: 1.15),
+                                  ),
+                                  if (leadCopy.body.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      leadCopy.body,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.bodyMedium()
+                                          .copyWith(height: 1.4),
+                                    ),
+                                  ],
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
-                      ],
-                    ],
-                  ],
-                ),
-              ),
-            ),
                     ],
                   ),
                 ),
@@ -2301,7 +2245,11 @@ class _HermandadLatestCard extends ConsumerWidget {
     );
   }
 
-  void _openSection(BuildContext context, WidgetRef ref, HermandadFeedItem item) {
+  void _openSection(
+    BuildContext context,
+    WidgetRef ref,
+    HermandadFeedItem item,
+  ) {
     final category = item.reply.officialCategory ?? 'noticia';
     prefetchForumTopic(
       ref,
@@ -2313,7 +2261,8 @@ class _HermandadLatestCard extends ConsumerWidget {
       forumTopicLocation(
         item.board.forumId,
         item.board.topicId,
-        querySuffix: '?$hermandadSectionQueryKey=$section&reply=${item.reply.id}',
+        querySuffix:
+            '?$hermandadSectionQueryKey=$section&reply=${item.reply.id}',
       ),
     );
   }
@@ -2343,7 +2292,8 @@ class _HermandadSectionRow extends ConsumerWidget {
           forumTopicLocation(
             item.board.forumId,
             item.board.topicId,
-            querySuffix: '?$hermandadSectionQueryKey=$section&reply=${reply.id}',
+            querySuffix:
+                '?$hermandadSectionQueryKey=$section&reply=${reply.id}',
           ),
         );
       },
@@ -2357,13 +2307,12 @@ class _HermandadSectionRow extends ConsumerWidget {
                 children: [
                   Text(
                     label.toUpperCase(),
-                    style: AppTypography.labelSmall(
-                      color: AppColors.goldDark,
-                    ).copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.7,
-                      fontSize: 10,
-                    ),
+                    style: AppTypography.labelSmall(color: AppColors.goldDark)
+                        .copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          fontSize: 10,
+                        ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -2379,10 +2328,7 @@ class _HermandadSectionRow extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              reply.timeAgo,
-              style: AppTypography.labelSmall(),
-            ),
+            Text(reply.timeAgo, style: AppTypography.labelSmall()),
             const Icon(
               Icons.chevron_right,
               size: 18,
@@ -2481,10 +2427,20 @@ class _ForumDirectoryCard extends StatelessWidget {
   const _ForumDirectoryCard({
     required this.forum,
     required this.onTap,
+    required this.onOpenTopic,
+    this.activity,
+    this.liveliest = false,
   });
 
   final ForumCategory forum;
   final VoidCallback onTap;
+  final VoidCallback onOpenTopic;
+
+  /// Tema del que más se habla en el foro (o null si no hay temas).
+  final _Activity? activity;
+
+  /// Marca «Más animado» (el foro con más temas + mensajes).
+  final bool liveliest;
 
   @override
   Widget build(BuildContext context) {
@@ -2493,75 +2449,205 @@ class _ForumDirectoryCard extends StatelessWidget {
       onTap: onTap,
       padding: const EdgeInsets.all(10),
       radius: 16,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              width: 72,
-              height: 72,
-              child: ForumPillarCoverImage(
-                cover: cover,
-                fit: BoxFit.cover,
-                alignment: cover.alignment,
-                cacheSize: 144,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  forum.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.newsHeadline().copyWith(
-                    fontSize: 18,
-                    height: 1.05,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  forum.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodyMedium().copyWith(
-                    fontSize: 12.5,
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      _forumCount(forum.topicCount, 'tema', 'temas'),
-                      style: AppTypography.labelSmall(
-                        color: AppColors.burgundy,
-                      ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Container(
-                        width: 3,
-                        height: 3,
-                        decoration: const BoxDecoration(
-                          color: AppColors.gold,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _forumCount(forum.messageCount, 'mensaje', 'mensajes'),
-                      style: AppTypography.labelSmall().copyWith(fontSize: 11),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          _header(cover),
+          const SizedBox(height: 10),
+          _ForumNowStrip(
+            forum: forum,
+            activity: activity,
+            onTap: activity != null ? onOpenTopic : onTap,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _header(ForumPillarCover cover) {
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            width: 72,
+            height: 72,
+            child: ForumPillarCoverImage(
+              cover: cover,
+              fit: BoxFit.cover,
+              alignment: cover.alignment,
+              cacheSize: 144,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      forum.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.newsHeadline().copyWith(
+                        fontSize: 18,
+                        height: 1.05,
+                      ),
+                    ),
+                  ),
+                  if (liveliest) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.burgundy.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Más animado',
+                        style: AppTypography.labelSmall(
+                          color: AppColors.burgundy,
+                        ).copyWith(fontWeight: FontWeight.w800, fontSize: 9.5),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                forum.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.bodyMedium().copyWith(
+                  fontSize: 12.5,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Text(
+                    _forumCount(forum.topicCount, 'tema', 'temas'),
+                    style: AppTypography.labelSmall(
+                      color: AppColors.burgundy,
+                    ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Container(
+                      width: 3,
+                      height: 3,
+                      decoration: const BoxDecoration(
+                        color: AppColors.gold,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _forumCount(forum.messageCount, 'mensaje', 'mensajes'),
+                    style: AppTypography.labelSmall().copyWith(fontSize: 11),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Franja inferior de la ficha del foro: el tema del que más se habla
+/// (más reacciones, luego actividad reciente) o una invitación a abrir el primero.
+class _ForumNowStrip extends StatelessWidget {
+  const _ForumNowStrip({
+    required this.forum,
+    required this.activity,
+    required this.onTap,
+  });
+
+  final ForumCategory forum;
+  final _Activity? activity;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = activity;
+    final ago = forum.lastMessageAgo.trim();
+    return Material(
+      color: AppColors.gold.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+          child: Row(
+            children: [
+              Icon(
+                item != null
+                    ? Icons.local_fire_department_outlined
+                    : Icons.add_comment_outlined,
+                size: 18,
+                color: AppColors.goldDark,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: item != null
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ago.isEmpty
+                                ? 'DE LO QUE SE HABLA'
+                                : 'DE LO QUE SE HABLA · $ago',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                AppTypography.labelSmall(
+                                  color: AppColors.goldDark,
+                                ).copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                  fontSize: 9.5,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.newsHeadline().copyWith(
+                              fontSize: 15,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        forum.isLocked
+                            ? 'Aún no hay temas en este foro.'
+                            : 'Aún no hay temas. ¡Abre el primero!',
+                        style: AppTypography.bodyMedium().copyWith(
+                          fontSize: 12.5,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                color: AppColors.goldDark,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2570,69 +2656,6 @@ class _ForumDirectoryCard extends StatelessWidget {
 String _forumCount(int count, String singular, String plural) {
   final label = count == 1 ? singular : plural;
   return '${formatCount(count)} $label';
-}
-
-class _LatestTopicRow extends StatelessWidget {
-  const _LatestTopicRow({
-    required this.item,
-    required this.onTap,
-  });
-
-  final _Activity item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        child: Row(
-          children: [
-            ForumPillarIconMark(forum: item.forum, size: 34),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.forum.name.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.labelSmall(
-                      color: AppColors.goldDark,
-                    ).copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      fontSize: 10,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.newsHeadline().copyWith(
-                      fontSize: 17,
-                      height: 1.12,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.forum.lastMessageAgo,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.labelSmall(),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, color: AppColors.goldDark, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _FollowedTopicRow extends StatelessWidget {
@@ -2648,16 +2671,12 @@ class _FollowedTopicRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canSlide =
-        !topic.isHermandadBoard && !isNoticiasForum(topic.forumId);
+    final canSlide = !topic.isHermandadBoard && !isNoticiasForum(topic.forumId);
     final title = Text(
       topic.title,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: AppTypography.newsHeadline().copyWith(
-        fontSize: 18,
-        height: 1.15,
-      ),
+      style: AppTypography.newsHeadline().copyWith(fontSize: 18, height: 1.15),
     );
     final preview = topic.preview.trim();
 
@@ -2676,13 +2695,14 @@ class _FollowedTopicRow extends StatelessWidget {
                             forumName.toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelSmall(
-                              color: AppColors.goldDark,
-                            ).copyWith(
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.6,
-                              fontSize: 10,
-                            ),
+                            style:
+                                AppTypography.labelSmall(
+                                  color: AppColors.goldDark,
+                                ).copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                  fontSize: 10,
+                                ),
                           ),
                     post: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2710,13 +2730,14 @@ class _FollowedTopicRow extends StatelessWidget {
                           forumName.toUpperCase(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelSmall(
-                            color: AppColors.goldDark,
-                          ).copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                            fontSize: 10,
-                          ),
+                          style:
+                              AppTypography.labelSmall(
+                                color: AppColors.goldDark,
+                              ).copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                                fontSize: 10,
+                              ),
                         ),
                       title,
                       if (preview.isNotEmpty) ...[
@@ -2806,9 +2827,7 @@ class _SurfaceCard extends StatelessWidget {
     final decoration = BoxDecoration(
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(
-        color: AppColors.gold.withValues(alpha: 0.28),
-      ),
+      border: Border.all(color: AppColors.gold.withValues(alpha: 0.28)),
       boxShadow: [
         BoxShadow(
           color: AppColors.burgundyDark.withValues(alpha: 0.08),
@@ -2851,9 +2870,10 @@ class _EditorialLiveLink extends ConsumerWidget {
     final now = watchMinuteClock(ref);
     final events = ref.watch(todayCuaresmaAgendaProvider).asData?.value;
     if (events == null) return const SizedBox.shrink();
-    final isLive = groupTodayEnsayos(events, now: now)
-        .live
-        .any((event) => event.id == eventId);
+    final isLive = groupTodayEnsayos(
+      events,
+      now: now,
+    ).live.any((event) => event.id == eventId);
     if (!isLive) return const SizedBox.shrink();
 
     return Material(
@@ -2868,13 +2888,12 @@ class _EditorialLiveLink extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Text(
             'EN DIRECTO',
-            style: AppTypography.labelSmall(
-              color: const Color(0xFF2E7D32),
-            ).copyWith(
-              fontWeight: FontWeight.w800,
-              fontSize: 10,
-              letterSpacing: 0.4,
-            ),
+            style: AppTypography.labelSmall(color: const Color(0xFF2E7D32))
+                .copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 10,
+                  letterSpacing: 0.4,
+                ),
           ),
         ),
       ),
@@ -2883,10 +2902,7 @@ class _EditorialLiveLink extends ConsumerWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.label,
-    this.gold = false,
-  });
+  const _Chip({required this.label, this.gold = false});
 
   final String label;
   final bool gold;
@@ -2939,55 +2955,59 @@ class _PillFilterBar extends StatelessWidget {
       child: NotificationListener<ScrollNotification>(
         onNotification: (_) => true,
         child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
-        itemCount: labels.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final selected = index == selectedIndex;
-          final foreground = selected ? Colors.white : AppColors.textSecondary;
-          return Material(
-            color: selected ? AppColors.burgundy : AppColors.surfaceAlt,
-            elevation: selected ? 1 : 0,
-            shadowColor: AppColors.burgundyDark.withValues(alpha: 0.28),
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: selected ? AppColors.burgundyDark : AppColors.border,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
+          itemCount: labels.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, index) {
+            final selected = index == selectedIndex;
+            final foreground = selected
+                ? Colors.white
+                : AppColors.textSecondary;
+            return Material(
+              color: selected ? AppColors.burgundy : AppColors.surfaceAlt,
+              elevation: selected ? 1 : 0,
+              shadowColor: AppColors.burgundyDark.withValues(alpha: 0.28),
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: selected ? AppColors.burgundyDark : AppColors.border,
+                ),
               ),
-            ),
-            child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: () => onChanged(index),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        icons[index],
-                        size: 16,
-                        color: selected ? AppColors.gold : AppColors.textMuted,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        labels[index],
-                        style: AppTypography.bodyMedium(
-                          color: foreground,
-                        ).copyWith(
-                          fontSize: 13,
-                          height: 1,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => onChanged(index),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icons[index],
+                          size: 16,
+                          color: selected
+                              ? AppColors.gold
+                              : AppColors.textMuted,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          labels[index],
+                          style: AppTypography.bodyMedium(color: foreground)
+                              .copyWith(
+                                fontSize: 13,
+                                height: 1,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
         ),
       ),
     );
@@ -2995,10 +3015,7 @@ class _PillFilterBar extends StatelessWidget {
 }
 
 class _OpenPostButton extends StatelessWidget {
-  const _OpenPostButton({
-    required this.label,
-    required this.onTap,
-  });
+  const _OpenPostButton({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
@@ -3015,14 +3032,13 @@ class _OpenPostButton extends StatelessWidget {
           children: [
             Text(
               label.toUpperCase(),
-              style: AppTypography.labelSmall(
-                color: AppColors.burgundy,
-              ).copyWith(
-                fontWeight: FontWeight.w700,
-                fontSize: 11,
-                letterSpacing: 0.8,
-                height: 1,
-              ),
+              style: AppTypography.labelSmall(color: AppColors.burgundy)
+                  .copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                    letterSpacing: 0.8,
+                    height: 1,
+                  ),
             ),
             const Icon(
               Icons.chevron_right_rounded,
@@ -3057,10 +3073,7 @@ class _FeedMetric extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 16, color: AppColors.textMuted),
-        if (heat) ...[
-          const SizedBox(width: 2),
-          const _PulsingFlame(),
-        ],
+        if (heat) ...[const SizedBox(width: 2), const _PulsingFlame()],
         const SizedBox(width: 5),
         Text(value, style: style),
       ],
@@ -3097,20 +3110,17 @@ class _PulsingFlameState extends State<_PulsingFlame>
     );
     if (MediaQuery.disableAnimationsOf(context)) return icon;
     return ScaleTransition(
-      scale: Tween<double>(begin: 0.86, end: 1.08).animate(
-        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-      ),
+      scale: Tween<double>(
+        begin: 0.86,
+        end: 1.08,
+      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut)),
       child: icon,
     );
   }
 }
 
 class _EmptyNote extends StatelessWidget {
-  const _EmptyNote({
-    required this.text,
-    this.actionLabel,
-    this.onAction,
-  });
+  const _EmptyNote({required this.text, this.actionLabel, this.onAction});
 
   final String text;
   final String? actionLabel;
@@ -3133,8 +3143,9 @@ class _EmptyNote extends StatelessWidget {
               onPressed: onAction,
               child: Text(
                 actionLabel!,
-                style: AppTypography.bodyMedium(color: AppColors.burgundy)
-                    .copyWith(fontWeight: FontWeight.w700),
+                style: AppTypography.bodyMedium(
+                  color: AppColors.burgundy,
+                ).copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],

@@ -18,6 +18,7 @@ export type JuntaModuleId =
   | 'historias'
   | 'season'
   | 'ads'
+  | 'platform-usage'
   | 'companies'
   | 'finance'
   | 'quiz'
@@ -205,6 +206,15 @@ export const JUNTA_MODULES: JuntaModuleDef[] = [
     label: 'Patrocinios',
     shortLabel: 'Patrocinios',
     route: '/app/patrocinios',
+    section: 'platform',
+    adminOnly: true,
+    comingSoon: false,
+  },
+  {
+    id: 'platform-usage',
+    label: 'Consumo y salud',
+    shortLabel: 'Consumo',
+    route: '/app/consumo',
     section: 'platform',
     adminOnly: true,
     comingSoon: false,

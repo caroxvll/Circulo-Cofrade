@@ -193,9 +193,10 @@ enum EventType {
     _ => false,
   };
 
-  /// Besamanos y besapiés pueden ocupar varios días seguidos.
-  bool get allowsDateSpan =>
-      this == EventType.besamanos || this == EventType.besapies;
+  /// Cualquier acto puede ocupar varios días seguidos (span_until): besamanos,
+  /// quinarios, triduos, novenas… Igual que `allowsDateSpan` en la web de admin.
+  /// Se deja como getter por si algún tipo hubiera que excluirlo en el futuro.
+  bool get allowsDateSpan => true;
 }
 
 enum CalendarEventStatus { published, pendingReview, rejected }

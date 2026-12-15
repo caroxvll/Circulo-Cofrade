@@ -23,8 +23,8 @@ import 'junta_quiz_tab.dart';
 import 'junta_rejected_topics_panel.dart';
 import 'junta_season_acts_tab.dart';
 import 'junta_x_ingest_tab.dart';
+import 'junta_platform_usage_tab.dart';
 import '../../quiz/quiz_provider.dart';
-import '../../permissions/permissions_provider.dart';
 
 const _railBreakpoint = 840.0;
 
@@ -40,28 +40,23 @@ class JuntaShell extends ConsumerWidget {
     final selected = ref.watch(juntaSelectedModuleProvider);
     final counts = ref.watch(_juntaCountsProvider);
     final canCreateQuiz =
-        ref.watch(canCreateQuizQuestionsAsyncProvider).asData?.value ??
-            isAdmin;
+        ref.watch(canCreateQuizQuestionsAsyncProvider).asData?.value ?? isAdmin;
 
     if (!visibleJuntaModules(
       isAdmin: isAdmin,
       canCreateQuiz: canCreateQuiz,
     ).contains(selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(juntaSelectedModuleProvider.notifier).select(
-            JuntaModule.overview,
-          );
+        ref
+            .read(juntaSelectedModuleProvider.notifier)
+            .select(JuntaModule.overview);
       });
     }
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _JuntaHeader(
-          isAdmin: isAdmin,
-          selected: selected,
-          showMenu: !useRail,
-        ),
+        _JuntaHeader(isAdmin: isAdmin, selected: selected, showMenu: !useRail),
         Expanded(child: _JuntaModuleBody(module: selected)),
       ],
     );
@@ -101,11 +96,7 @@ class JuntaShell extends ConsumerWidget {
     );
   }
 
-  void _selectModule(
-    BuildContext context,
-    WidgetRef ref,
-    JuntaModule module,
-  ) {
+  void _selectModule(BuildContext context, WidgetRef ref, JuntaModule module) {
     ref.read(juntaSelectedModuleProvider.notifier).select(module);
     final scaffold = Scaffold.maybeOf(context);
     if (scaffold?.isDrawerOpen ?? false) {
@@ -150,7 +141,8 @@ final _juntaCountsProvider = Provider<_JuntaCounts>((ref) {
   final closeAsync = ref.watch(closeRequestedTopicsProvider);
   final xIngestAsync = ref.watch(xIngestDraftsProvider);
 
-  final isLoading = topicsAsync.isLoading ||
+  final isLoading =
+      topicsAsync.isLoading ||
       reportGroupsAsync.isLoading ||
       eventsAsync.isLoading ||
       closeAsync.isLoading;
@@ -181,8 +173,9 @@ class _JuntaHeader extends ConsumerWidget {
     final profile = ref.watch(currentUserProfileProvider).asData?.value;
     final isOverview = selected == JuntaModule.overview;
     final title = isOverview ? 'JUNTA' : selected.label;
-    final titleStyle =
-        isOverview ? JuntaUi.shellTitle() : JuntaUi.moduleTitle();
+    final titleStyle = isOverview
+        ? JuntaUi.shellTitle()
+        : JuntaUi.moduleTitle();
 
     return Material(
       color: AppColors.background,
@@ -353,7 +346,12 @@ class _JuntaNavList extends StatelessWidget {
     ];
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(showHeader ? 8 : 4, showHeader ? 8 : 12, 8, 24),
+      padding: EdgeInsets.fromLTRB(
+        showHeader ? 8 : 4,
+        showHeader ? 8 : 12,
+        8,
+        24,
+      ),
       children: [
         if (showHeader) ...[
           Padding(
@@ -455,8 +453,9 @@ class _JuntaNavTile extends StatelessWidget {
                     ),
                     child: Text(
                       '$badge',
-                      style: JuntaUi.caption(color: AppColors.textOnDark)
-                          .copyWith(fontWeight: FontWeight.w700),
+                      style: JuntaUi.caption(
+                        color: AppColors.textOnDark,
+                      ).copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
               ],
@@ -491,6 +490,7 @@ class _JuntaModuleBody extends StatelessWidget {
       JuntaModule.historias => const JuntaHistoriasTab(),
       JuntaModule.season => const JuntaCountdownTab(),
       JuntaModule.ads => const AdminAdsTab(),
+      JuntaModule.platformUsage => const JuntaPlatformUsageTab(),
       JuntaModule.quiz => const JuntaQuizTab(),
     };
   }
@@ -531,9 +531,8 @@ class _JuntaOverviewPanel extends ConsumerWidget {
               canCreateQuiz: canCreateQuiz,
             ),
             counts: counts,
-            onSelect: (module) => ref
-                .read(juntaSelectedModuleProvider.notifier)
-                .select(module),
+            onSelect: (module) =>
+                ref.read(juntaSelectedModuleProvider.notifier).select(module),
           ),
           if (modulesInSection(
             JuntaNavSection.community,
@@ -549,9 +548,8 @@ class _JuntaOverviewPanel extends ConsumerWidget {
                 canCreateQuiz: canCreateQuiz,
               ),
               counts: counts,
-              onSelect: (module) => ref
-                  .read(juntaSelectedModuleProvider.notifier)
-                  .select(module),
+              onSelect: (module) =>
+                  ref.read(juntaSelectedModuleProvider.notifier).select(module),
             ),
           ],
           if (isAdmin || canCreateQuiz) ...[
@@ -564,9 +562,8 @@ class _JuntaOverviewPanel extends ConsumerWidget {
                 canCreateQuiz: canCreateQuiz,
               ),
               counts: counts,
-              onSelect: (module) => ref
-                  .read(juntaSelectedModuleProvider.notifier)
-                  .select(module),
+              onSelect: (module) =>
+                  ref.read(juntaSelectedModuleProvider.notifier).select(module),
             ),
           ],
           const SizedBox(height: 20),
@@ -743,10 +740,7 @@ class _SignupPulseBody extends StatelessWidget {
         children: [
           Text('REGISTROS', style: JuntaUi.sectionHeader()),
           const SizedBox(height: 6),
-          Text(
-            '${pulse.total} en la casa',
-            style: JuntaUi.cardTitle(),
-          ),
+          Text('${pulse.total} en la casa', style: JuntaUi.cardTitle()),
           const SizedBox(height: 2),
           Text(
             'Hoy ${pulse.today} · ${pulse.todayHint}',
@@ -862,9 +856,7 @@ class _OverviewModuleTile extends StatelessWidget {
                 child: Icon(module.icon, color: AppColors.gold, size: 18),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text(module.label, style: JuntaUi.cardTitle()),
-              ),
+              Expanded(child: Text(module.label, style: JuntaUi.cardTitle())),
               if (badge > 0)
                 Container(
                   margin: const EdgeInsets.only(right: 6),
@@ -878,8 +870,9 @@ class _OverviewModuleTile extends StatelessWidget {
                   ),
                   child: Text(
                     '$badge',
-                    style: JuntaUi.caption(color: AppColors.textOnDark)
-                        .copyWith(fontWeight: FontWeight.w700),
+                    style: JuntaUi.caption(
+                      color: AppColors.textOnDark,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               const Icon(
