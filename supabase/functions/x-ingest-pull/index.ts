@@ -29,12 +29,20 @@ type AccountRow = {
   ingest_enabled: boolean;
 };
 
+type XUrlEntity = {
+  url?: string;
+  expanded_url?: string;
+  display_url?: string;
+  media_key?: string;
+};
+
 type XTweet = {
   id: string;
   text: string;
   created_at?: string;
   attachments?: { media_keys?: string[] };
-  note_tweet?: { text?: string };
+  entities?: { urls?: XUrlEntity[] };
+  note_tweet?: { text?: string; entities?: { urls?: XUrlEntity[] } };
 };
 
 type XMedia = {
@@ -64,6 +72,94 @@ function tweetText(tweet: XTweet): string {
   return (tweet.text ?? "").trim();
 }
 
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * Texto listo para editar: enlaces t.co → URL real, sin el enlace de la foto
+ * (X lo añade al final), entidades HTML decodificadas y espacios recogidos.
+ */
+function cleanTweetText(tweet: XTweet): string {
+  let text = tweetText(tweet);
+  const urls = (tweet.note_tweet?.text ? tweet.note_tweet?.entities?.urls : tweet.entities?.urls) ??
+    tweet.entities?.urls ?? [];
+  for (const entity of urls) {
+    if (!entity.url) continue;
+    const isMedia = Boolean(entity.media_key) ||
+      /\/(photo|video)\/\d+$/.test(entity.expanded_url ?? "");
+    text = text.split(entity.url).join(isMedia ? "" : (entity.expanded_url ?? entity.url));
+  }
+  return decodeEntities(text)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+/** Abreviaturas cofrades que llevan punto y no cierran frase. */
+const ABBREVIATIONS = new Set([
+  'ntra', 'ntro', 'nra', 'nro', 'sra', 'sr', 'sto', 'sta', 'stma', 'stmo', 'hdad', 'hno', 'hna',
+  'pza', 'avda', 'c', 'd', 'dña', 'dª', 'rvdo', 'mons', 'fr', 'p', 'pdre', 'nª', 'sª', 'etc', 'aprox',
+]);
+
+/** Primera frase de una línea, sin cortar en «Ntra.», «Sra.», «Hdad.»… */
+function firstSentence(line: string): string {
+  const re = /[.!?:](?=\s|$)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(line))) {
+    const end = match.index + 1;
+    if (end < 12) continue;
+    const word = line.slice(0, match.index).split(/\s+/).pop()?.toLowerCase() ?? '';
+    if (match[0] === '.' && ABBREVIATIONS.has(word)) continue;
+    return line.slice(0, end);
+  }
+  return line;
+}
+
+function withoutEmoji(text: string): string {
+  return text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/** Primera frase (o primeras palabras) como título sugerido para Para ti. */
+function suggestTitle(text: string): string {
+  const firstLine = text
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.replace(/[#@]\S+/g, "").trim().length >= 3) ?? "";
+  const clean = firstLine
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentence = firstSentence(withoutEmoji(clean));
+  if (sentence.length <= 110) return sentence.replace(/[.:]$/, "").trim();
+  const cut = sentence.slice(0, 107);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 60 ? cut.lastIndexOf(" ") : 107)}…`;
+}
+
+/** Foto de X en calidad grande (pbs.twimg.com sirve varias según `name`). */
+function twimgLarge(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== "pbs.twimg.com") return url;
+    const ext = parsed.pathname.match(/\.(jpe?g|png|webp)$/i);
+    if (ext) {
+      parsed.pathname = parsed.pathname.slice(0, -ext[0].length);
+      parsed.searchParams.set("format", ext[1].toLowerCase() === "jpeg" ? "jpg" : ext[1].toLowerCase());
+    }
+    if (!parsed.searchParams.has("format")) return url;
+    parsed.searchParams.set("name", "large");
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 function mediaForTweet(
   tweet: XTweet,
   mediaByKey: Map<string, XMedia>,
@@ -74,8 +170,9 @@ function mediaForTweet(
     const media = mediaByKey.get(key);
     if (!media) continue;
     const item: Record<string, string> = { type: media.type || "unknown" };
-    if (media.url) item.url = media.url;
-    if (media.preview_image_url) item.previewUrl = media.preview_image_url;
+    // Solo guardamos la URL de X: no se sube nada a Storage.
+    if (media.url) item.url = twimgLarge(media.url);
+    if (media.preview_image_url) item.previewUrl = twimgLarge(media.preview_image_url);
     out.push(item);
   }
   return out;
@@ -405,9 +502,10 @@ Deno.serve(async (req) => {
 
       const chronological = [...pulled.tweets].reverse();
       for (const tweet of chronological) {
-        const bodyText = tweetText(tweet);
+        const rawText = tweetText(tweet);
+        const bodyText = cleanTweetText(tweet) || rawText;
         const sourceUrl = `https://x.com/${account.handle}/status/${tweet.id}`;
-        const { error: insertError } = await admin.from("x_ingest_drafts").insert({
+        const baseRow = {
           account_id: account.id,
           topic_id: account.topic_id,
           handle: account.handle,
@@ -418,7 +516,16 @@ Deno.serve(async (req) => {
           posted_at: tweet.created_at ?? null,
           status: "pending",
           suggested_category: "noticia",
+        };
+        let { error: insertError } = await admin.from("x_ingest_drafts").insert({
+          ...baseRow,
+          raw_body: rawText,
+          title: suggestTitle(bodyText),
         });
+        // Sin x_ingest_para_ti.sql aún: guardar sin las columnas nuevas.
+        if (insertError && (insertError.code === "PGRST204" || insertError.code === "42703")) {
+          ({ error: insertError } = await admin.from("x_ingest_drafts").insert(baseRow));
+        }
         if (insertError) {
           if (insertError.code === "23505") continue;
           errors.push(`@${account.handle} ${tweet.id}: ${insertError.message}`);

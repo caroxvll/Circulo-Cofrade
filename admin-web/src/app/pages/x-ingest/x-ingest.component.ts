@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   CommunityService,
@@ -13,6 +13,19 @@ import {
   XIngestService,
   XIngestSettings,
 } from '../../core/x-ingest/x-ingest.service';
+import {
+  buildParaTiPrompt,
+  cleanTweetText,
+  photoThumb,
+  samePhoto,
+  stripSocialNoise,
+  suggestTitle,
+  tweetPhotos,
+} from '../../core/x-ingest/x-ingest-text';
+import { NewsService } from '../../core/news/news.service';
+import { parseNewsList } from '../news/news-import';
+
+export type XPublishDestination = 'board' | 'para_ti';
 
 const CATEGORIES = [
   { value: 'noticia', label: 'Noticias' },
@@ -49,12 +62,16 @@ export interface XIngestDraftGroup {
 export class XIngestPageComponent implements OnInit {
   private readonly api = inject(XIngestService);
   private readonly community = inject(CommunityService);
+  private readonly news = inject(NewsService);
 
   readonly intervals = this.api.intervals;
   readonly categories = CATEGORIES;
   readonly stationDays = HERMANDAD_DIRECTORY_DAYS;
   readonly shortDayLabel = hermandadDayShortLabel;
   readonly timeAgo = formatTimeAgo;
+  readonly thumb = photoThumb;
+  /** Fotos detrás de la portada que admite Para ti. */
+  readonly maxGallery = 3;
 
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -71,6 +88,25 @@ export class XIngestPageComponent implements OnInit {
   readonly selectedDraftId = signal<string | null>(null);
   readonly collapsedTopics = signal<Set<string>>(new Set());
   readonly handles: Record<string, string> = {};
+
+  /** Dónde se publica el borrador abierto (se recuerda al pasar al siguiente). */
+  readonly destination = signal<XPublishDestination>('board');
+  readonly aiOpen = signal(false);
+  readonly aiPaste = signal('');
+  readonly notice = signal<string | null>(null);
+  readonly uploadingCover = signal(false);
+  /** Borradores ya preparados para Para ti (título/portada por defecto). */
+  private readonly prepared = new WeakSet<XIngestDraft>();
+
+  constructor() {
+    // Al abrir un borrador en modo Para ti, rellenar título, texto y portada.
+    effect(() => {
+      const draft = this.selectedDraft();
+      if (draft && this.destination() === 'para_ti') {
+        untracked(() => this.prepareParaTi(draft));
+      }
+    });
+  }
 
   readonly rows = computed<XIngestBoardRow[]>(() => {
     const byTopic = new Map(this.accounts().map((a) => [a.topicId, a]));
@@ -297,6 +333,210 @@ export class XIngestPageComponent implements OnInit {
 
   selectDraft(draft: XIngestDraft): void {
     this.selectedDraftId.set(draft.id);
+    this.aiOpen.set(false);
+    this.aiPaste.set('');
+    this.notice.set(null);
+  }
+
+  // ── Para ti ────────────────────────────────────────────────────────────
+
+  setDestination(value: XPublishDestination): void {
+    this.destination.set(value);
+    this.notice.set(null);
+  }
+
+  photos(draft: XIngestDraft): string[] {
+    return tweetPhotos(draft.media);
+  }
+
+  /** Portada efectiva: '' = sin portada. */
+  coverOf(draft: XIngestDraft): string {
+    return draft.coverImageUrl ?? '';
+  }
+
+  private prepareParaTi(draft: XIngestDraft): void {
+    if (this.prepared.has(draft)) return;
+    this.prepared.add(draft);
+    // Borradores antiguos: el texto de X venía con &amp; y enlaces t.co.
+    if (!draft.rawBody) draft.rawBody = draft.body;
+    draft.body = cleanTweetText(draft.body);
+    if (!draft.title.trim()) draft.title = suggestTitle(draft.body);
+    const photos = this.photos(draft);
+    if (draft.coverImageUrl == null) {
+      draft.coverImageUrl = photos[0] ?? '';
+      // Por defecto, el resto de fotos del post va al montón.
+      if (!draft.galleryImageUrls.length && draft.coverImageUrl) {
+        draft.galleryImageUrls = photos.slice(1, 1 + this.maxGallery);
+      }
+    }
+    if (!draft.coverImageCredit && draft.coverImageUrl) {
+      draft.coverImageCredit = `Foto: @${draft.handle} en X`;
+    }
+  }
+
+  setCover(draft: XIngestDraft, url: string): void {
+    const previous = draft.coverImageUrl ?? '';
+    draft.coverImageUrl = url;
+    if (!url) {
+      draft.galleryImageUrls = [];
+      return;
+    }
+    // La nueva portada sale del montón; la anterior (si era del post) entra.
+    const photos = this.photos(draft);
+    const keep = new Set(draft.galleryImageUrls);
+    if (previous && photos.includes(previous)) keep.add(previous);
+    draft.galleryImageUrls = photos
+      .filter((p) => !samePhoto(p, url) && keep.has(p))
+      .slice(0, this.maxGallery);
+    const fromTweet = this.photos(draft).includes(url);
+    if (fromTweet && !draft.coverImageCredit) {
+      draft.coverImageCredit = `Foto: @${draft.handle} en X`;
+    }
+    if (!fromTweet && draft.coverImageCredit === `Foto: @${draft.handle} en X`) {
+      draft.coverImageCredit = '';
+    }
+  }
+
+  async onCoverFile(draft: XIngestDraft, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.uploadingCover.set(true);
+    this.error.set(null);
+    try {
+      this.setCover(draft, await this.news.uploadCover(file));
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : 'No se pudo subir la imagen');
+    } finally {
+      this.uploadingCover.set(false);
+    }
+  }
+
+  /** Fotos del post que pueden ir detrás de la portada. */
+  galleryCandidates(draft: XIngestDraft): string[] {
+    const cover = draft.coverImageUrl ?? '';
+    if (!cover) return [];
+    return this.photos(draft).filter((p) => !samePhoto(p, cover));
+  }
+
+  inGallery(draft: XIngestDraft, url: string): boolean {
+    return draft.galleryImageUrls.includes(url);
+  }
+
+  toggleGallery(draft: XIngestDraft, url: string): void {
+    if (this.inGallery(draft, url)) {
+      draft.galleryImageUrls = draft.galleryImageUrls.filter((p) => p !== url);
+      return;
+    }
+    if (draft.galleryImageUrls.length >= this.maxGallery) {
+      this.notice.set(`Para ti admite la portada y ${this.maxGallery} fotos más.`);
+      return;
+    }
+    // Mismo orden que en el post.
+    const order = this.photos(draft);
+    draft.galleryImageUrls = [...draft.galleryImageUrls, url].sort(
+      (a, b) => order.indexOf(a) - order.indexOf(b),
+    );
+  }
+
+  cleanText(draft: XIngestDraft): void {
+    draft.body = stripSocialNoise(draft.body);
+  }
+
+  restoreOriginal(draft: XIngestDraft): void {
+    if (!draft.rawBody) return;
+    if (!confirm('¿Volver al texto original de X? Se pierden tus cambios en el texto.')) return;
+    draft.body = cleanTweetText(draft.rawBody);
+  }
+
+  suggestTitleFor(draft: XIngestDraft): void {
+    draft.title = suggestTitle(draft.body);
+  }
+
+  async copyPrompt(draft: XIngestDraft): Promise<void> {
+    const prompt = buildParaTiPrompt({
+      hermandadName: draft.hermandadName,
+      handle: draft.handle,
+      text: draft.rawBody || draft.body,
+      postedAt: draft.postedAt,
+      sourceUrl: draft.sourceUrl,
+    });
+    try {
+      await navigator.clipboard.writeText(prompt);
+      this.notice.set('Prompt copiado. Pégalo en ChatGPT y trae aquí su respuesta.');
+    } catch {
+      this.notice.set('No se pudo copiar automáticamente. Copia el prompt a mano.');
+    }
+    this.aiOpen.set(true);
+  }
+
+  applyAi(draft: XIngestDraft): void {
+    const parsed = parseNewsList(this.aiPaste())[0];
+    if (!parsed) {
+      this.notice.set('Pega primero la respuesta de ChatGPT.');
+      return;
+    }
+    if (parsed.title) draft.title = parsed.title;
+    if (parsed.body) draft.body = parsed.body;
+    this.aiPaste.set('');
+    this.aiOpen.set(false);
+    this.notice.set('Texto de ChatGPT aplicado. Revísalo antes de publicar.');
+  }
+
+  previewParagraphs(text: string): string[] {
+    return text
+      .split(/\n{2,}/)
+      .map((p) => p.replace(/\*\*/g, '').trim())
+      .filter(Boolean)
+      .slice(0, 3);
+  }
+
+  async saveEdits(draft: XIngestDraft): Promise<void> {
+    this.saving.set(true);
+    this.error.set(null);
+    try {
+      await this.api.saveDraftEdits({
+        draftId: draft.id,
+        title: draft.title,
+        body: draft.body,
+        coverImageUrl: draft.coverImageUrl,
+        coverImageCredit: draft.coverImageCredit,
+        galleryImageUrls: draft.coverImageUrl ? draft.galleryImageUrls : [],
+        category: draft.suggestedCategory,
+        topicId: draft.topicId,
+      });
+      this.notice.set('Cambios guardados. El borrador sigue pendiente.');
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : 'No se pudieron guardar los cambios');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  async publishParaTi(draft: XIngestDraft): Promise<void> {
+    this.saving.set(true);
+    this.error.set(null);
+    this.notice.set(null);
+    try {
+      await this.api.publishParaTi({
+        draftId: draft.id,
+        title: draft.title,
+        body: draft.body,
+        coverImageUrl: draft.coverImageUrl || null,
+        coverImageCredit: draft.coverImageUrl ? draft.coverImageCredit : '',
+        galleryImageUrls: draft.coverImageUrl ? draft.galleryImageUrls : [],
+      });
+      this.selectNextAfter(draft.id, draft.topicId);
+      this.drafts.set(await this.api.fetchDrafts());
+      this.notice.set('Publicado en Para ti.');
+    } catch (e) {
+      this.error.set(
+        this.friendlyError(e instanceof Error ? e.message : 'No se pudo publicar en Para ti'),
+      );
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   isSelected(draft: XIngestDraft): boolean {
