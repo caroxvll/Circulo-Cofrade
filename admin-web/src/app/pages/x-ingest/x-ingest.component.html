@@ -219,6 +219,209 @@
                     · {{ timeAgo(draft.postedAt) }}
                   }
                 </p>
+                <div class="dest-switch" role="radiogroup" aria-label="Dónde publicar">
+                  <button
+                    type="button"
+                    [class.on]="destination() === 'board'"
+                    (click)="setDestination('board')"
+                  >
+                    Tablón de la hermandad
+                  </button>
+                  <button
+                    type="button"
+                    [class.on]="destination() === 'para_ti'"
+                    (click)="setDestination('para_ti')"
+                  >
+                    Para ti
+                  </button>
+                </div>
+
+                @if (notice()) {
+                  <p class="review-notice">{{ notice() }}</p>
+                }
+
+                @if (destination() === 'para_ti') {
+                  @if (!draft.paraTiReady) {
+                    <p class="card-warn">
+                      Falta ejecutar <code>supabase/x_ingest_para_ti.sql</code> en Supabase
+                      para publicar en Para ti y guardar retoques.
+                    </p>
+                  }
+
+                  <label class="field">
+                    <span class="field-head">
+                      Título
+                      <button type="button" class="btn btn-ghost linkish" (click)="suggestTitleFor(draft)">
+                        Sugerir
+                      </button>
+                    </span>
+                    <input
+                      [ngModel]="draft.title"
+                      (ngModelChange)="draft.title = $event"
+                      maxlength="140"
+                      placeholder="Titular para Para ti"
+                      [disabled]="saving()"
+                    />
+                  </label>
+
+                  <label class="field">
+                    <span class="field-head">
+                      Texto
+                      <span class="field-tools">
+                        <button type="button" class="btn btn-ghost linkish" (click)="cleanText(draft)" title="Quita enlaces y el bloque final de hashtags y menciones">
+                          Limpiar
+                        </button>
+                        @if (draft.rawBody) {
+                          <button type="button" class="btn btn-ghost linkish" (click)="restoreOriginal(draft)">
+                            Original
+                          </button>
+                        }
+                      </span>
+                    </span>
+                    <textarea
+                      rows="8"
+                      [ngModel]="draft.body"
+                      (ngModelChange)="draft.body = $event"
+                      [disabled]="saving()"
+                    ></textarea>
+                  </label>
+
+                  <div class="ai-box">
+                    <button type="button" class="btn btn-soft" (click)="copyPrompt(draft)">
+                      ✨ Redactar con ChatGPT
+                    </button>
+                    @if (aiOpen()) {
+                      <textarea
+                        rows="4"
+                        [ngModel]="aiPaste()"
+                        (ngModelChange)="aiPaste.set($event)"
+                        placeholder="Pega aquí la respuesta de ChatGPT (el bloque JSON)…"
+                      ></textarea>
+                      <div class="actions">
+                        <button type="button" class="btn btn-ghost" (click)="aiOpen.set(false)">Cerrar</button>
+                        <button type="button" class="btn btn-primary" [disabled]="!aiPaste().trim()" (click)="applyAi(draft)">
+                          Aplicar
+                        </button>
+                      </div>
+                    }
+                  </div>
+
+                  <div class="field">
+                    <span class="field-head">Portada</span>
+                    <div class="cover-picker">
+                      @for (photo of photos(draft); track photo) {
+                        <button
+                          type="button"
+                          class="cover-option"
+                          [class.on]="coverOf(draft) === photo"
+                          (click)="setCover(draft, photo)"
+                          title="Usar como portada"
+                        >
+                          <img [src]="thumb(photo)" alt="" />
+                        </button>
+                      }
+                      @if (coverOf(draft) && !photos(draft).includes(coverOf(draft))) {
+                        <button type="button" class="cover-option on" title="Imagen subida">
+                          <img [src]="coverOf(draft)" alt="" />
+                        </button>
+                      }
+                      <label class="cover-option upload" [class.busy]="uploadingCover()">
+                        <input type="file" accept="image/*" (change)="onCoverFile(draft, $event)" hidden />
+                        {{ uploadingCover() ? 'Subiendo…' : '+ Subir' }}
+                      </label>
+                      <button
+                        type="button"
+                        class="cover-option none"
+                        [class.on]="!coverOf(draft)"
+                        (click)="setCover(draft, '')"
+                      >
+                        Sin portada
+                      </button>
+                    </div>
+                    @if (galleryCandidates(draft).length) {
+                      <span class="field-head gallery-head">
+                        Más fotos del post
+                        <small>{{ draft.galleryImageUrls.length }}/{{ maxGallery }} · se ven detrás de la portada</small>
+                      </span>
+                      <div class="cover-picker">
+                        @for (photo of galleryCandidates(draft); track photo) {
+                          <button
+                            type="button"
+                            class="cover-option gallery"
+                            [class.on]="inGallery(draft, photo)"
+                            (click)="toggleGallery(draft, photo)"
+                            [title]="inGallery(draft, photo) ? 'Quitar del montón' : 'Añadir al montón'"
+                          >
+                            <img [src]="thumb(photo)" alt="" />
+                            @if (inGallery(draft, photo)) {
+                              <span class="tick" aria-hidden="true">✓</span>
+                            }
+                          </button>
+                        }
+                      </div>
+                    }
+                    @if (coverOf(draft)) {
+                      <input
+                        class="credit"
+                        [ngModel]="draft.coverImageCredit"
+                        (ngModelChange)="draft.coverImageCredit = $event"
+                        maxlength="160"
+                        placeholder="Crédito de la foto (opcional)"
+                      />
+                    }
+                  </div>
+
+                  <div class="para-ti-preview" aria-label="Vista previa en Para ti">
+                    <p class="panel-label">Así se verá en Para ti</p>
+                    <article>
+                      @if (coverOf(draft)) {
+                        <div class="preview-cover">
+                          <img [src]="coverOf(draft)" alt="" />
+                          @if (draft.galleryImageUrls.length) {
+                            <span class="stack-badge">+{{ draft.galleryImageUrls.length }} foto{{ draft.galleryImageUrls.length === 1 ? '' : 's' }}</span>
+                          }
+                        </div>
+                      }
+                      <div>
+                        <small>CÍRCULO COFRADE · PARA TI</small>
+                        <h4>{{ draft.title || 'Sin título' }}</h4>
+                        @for (p of previewParagraphs(draft.body); track $index) {
+                          <p>{{ p }}</p>
+                        }
+                        @if (coverOf(draft) && draft.coverImageCredit) {
+                          <em>{{ draft.coverImageCredit }}</em>
+                        }
+                      </div>
+                    </article>
+                  </div>
+
+                  <div class="actions review-actions">
+                    @if (draft.sourceUrl) {
+                      <a class="btn btn-ghost" [href]="draft.sourceUrl" target="_blank" rel="noreferrer">
+                        Ver en X
+                      </a>
+                    }
+                    <button type="button" class="btn btn-danger" [disabled]="saving()" (click)="discard(draft)">
+                      Descartar
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-soft"
+                      [disabled]="saving() || !draft.paraTiReady"
+                      (click)="saveEdits(draft)"
+                    >
+                      Guardar cambios
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      [disabled]="saving() || uploadingCover() || !draft.paraTiReady || draft.title.trim().length < 3"
+                      (click)="publishParaTi(draft)"
+                    >
+                      Publicar en Para ti
+                    </button>
+                  </div>
+                } @else {
                 @if (draft.imageUrl) {
                   <img class="review-media" [src]="draft.imageUrl" alt="" />
                 }
@@ -269,9 +472,10 @@
                     [disabled]="saving()"
                     (click)="publish(draft, draft.body, draft.suggestedCategory, draft.topicId)"
                   >
-                    Publicar
+                    Publicar en el tablón
                   </button>
                 </div>
+                }
               }
             </aside>
           </div>

@@ -45,6 +45,17 @@ export interface XIngestDraft {
   hermandadName: string;
   processionDay: string | null;
   imageUrl: string | null;
+  /** Título para Para ti (sugerido al importar, editable). '' si aún no hay. */
+  title: string;
+  /** Texto original de X (con enlaces t.co). '' en borradores antiguos. */
+  rawBody: string;
+  /** Portada elegida para Para ti (null = primera foto del post). */
+  coverImageUrl: string | null;
+  coverImageCredit: string;
+  /** Fotos detrás de la portada en Para ti (URLs de X, máx. 3). */
+  galleryImageUrls: string[];
+  /** true si la base de datos ya tiene x_ingest_para_ti.sql. */
+  paraTiReady: boolean;
 }
 
 export interface XIngestRunResult {
@@ -58,6 +69,27 @@ export interface XIngestRunResult {
 }
 
 const INTERVALS = [15, 30, 60, 120, 360];
+
+/** Fila de x_ingest_drafts tal como llega de Supabase. */
+interface XIngestDraftRow {
+  id: string;
+  account_id: string;
+  topic_id: string;
+  handle: string;
+  x_post_id: string;
+  body: string | null;
+  status: string | null;
+  suggested_category: string | null;
+  source_url: string | null;
+  media: unknown;
+  posted_at: string | null;
+  forum_topics: unknown;
+  title?: string | null;
+  raw_body?: string | null;
+  cover_image_url?: string | null;
+  cover_image_credit?: string | null;
+  gallery_image_urls?: string[] | null;
+}
 
 @Injectable({ providedIn: 'root' })
 export class XIngestService {
@@ -156,16 +188,26 @@ export class XIngestService {
   }
 
   async fetchDrafts(): Promise<XIngestDraft[]> {
-    const { data, error } = await getSupabase()
-      .from('x_ingest_drafts')
-      .select(
-        'id, account_id, topic_id, handle, x_post_id, body, status, suggested_category, source_url, media, posted_at, forum_topics(title)',
-      )
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false })
-      .limit(200);
+    const base =
+      'id, account_id, topic_id, handle, x_post_id, body, status, suggested_category, source_url, media, posted_at, forum_topics(title)';
+    const query = (columns: string) =>
+      getSupabase()
+        .from('x_ingest_drafts')
+        .select(columns)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(200);
+    let paraTiReady = true;
+    let { data, error } = await query(
+      `${base}, title, raw_body, cover_image_url, cover_image_credit, gallery_image_urls`,
+    );
+    if (error && /title|raw_body|cover_image|column/i.test(error.message)) {
+      // Falta x_ingest_para_ti.sql: seguimos con lo básico.
+      paraTiReady = false;
+      ({ data, error } = await query(base));
+    }
     if (error) throw error;
-    return (data ?? []).map((row) => {
+    return ((data ?? []) as unknown as XIngestDraftRow[]).map((row) => {
       const topic = row.forum_topics as { title?: string } | null;
       const title = topic?.title ?? null;
       const parsed = title ? parseHermandadTopicTitle(title) : null;
@@ -188,6 +230,12 @@ export class XIngestService {
         hermandadName: parsed?.hermandadName ?? String(row.handle),
         processionDay: parsed?.processionDay ?? null,
         imageUrl: firstMediaUrl(media),
+        title: String(row.title ?? ''),
+        rawBody: String(row.raw_body ?? ''),
+        coverImageUrl: row.cover_image_url ?? null,
+        coverImageCredit: String(row.cover_image_credit ?? ''),
+        galleryImageUrls: Array.isArray(row.gallery_image_urls) ? row.gallery_image_urls : [],
+        paraTiReady,
       };
     });
   }
@@ -239,6 +287,70 @@ export class XIngestService {
       p_body: input.body,
     });
     if (error) throw error;
+  }
+
+  /** Guarda los retoques sin publicar (para seguir otro día). */
+  async saveDraftEdits(input: {
+    draftId: string;
+    title: string;
+    body: string;
+    coverImageUrl: string | null;
+    coverImageCredit: string;
+    galleryImageUrls: string[];
+    category: string;
+    topicId: string;
+  }): Promise<void> {
+    const { error } = await getSupabase()
+      .from('x_ingest_drafts')
+      .update({
+        title: input.title.trim() || null,
+        body: input.body,
+        cover_image_url: input.coverImageUrl,
+        cover_image_credit: input.coverImageCredit.trim() || null,
+        gallery_image_urls: input.galleryImageUrls.slice(0, 3),
+        suggested_category: input.category,
+        topic_id: input.topicId,
+        edited_at: new Date().toISOString(),
+      })
+      .eq('id', input.draftId)
+      .eq('status', 'pending');
+    if (error) {
+      if (/column|title|cover_image|edited_at/i.test(error.message)) {
+        throw new Error('Falta ejecutar supabase/x_ingest_para_ti.sql para guardar retoques.');
+      }
+      throw error;
+    }
+  }
+
+  /** Publica el borrador como publicación de «Para ti». Devuelve el id del tema. */
+  async publishParaTi(input: {
+    draftId: string;
+    title: string;
+    body: string;
+    coverImageUrl: string | null;
+    coverImageCredit: string;
+    galleryImageUrls: string[];
+  }): Promise<string> {
+    const title = input.title.trim();
+    if (title.length < 3) throw new Error('Pon un título de al menos 3 caracteres.');
+    if (!input.body.trim() && !input.coverImageUrl) {
+      throw new Error('Escribe un texto o elige una portada.');
+    }
+    const { data, error } = await getSupabase().rpc('x_ingest_publish_para_ti', {
+      p_draft_id: input.draftId,
+      p_title: title,
+      p_body: input.body.trim(),
+      p_cover_image_url: input.coverImageUrl,
+      p_cover_image_credit: input.coverImageCredit.trim() || null,
+      p_gallery_image_urls: input.coverImageUrl ? input.galleryImageUrls.slice(0, 3) : [],
+    });
+    if (error) {
+      if (/x_ingest_publish_para_ti|function .* does not exist|schema cache/i.test(error.message)) {
+        throw new Error('Falta ejecutar supabase/x_ingest_para_ti.sql en Supabase.');
+      }
+      throw error;
+    }
+    return String(data ?? '');
   }
 
   async discardDraft(draftId: string): Promise<void> {

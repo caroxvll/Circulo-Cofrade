@@ -76,7 +76,17 @@ Deno.serve(async (req) => {
     fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ query: bucketsQuery, read_only: true }) }),
   ]);
   if (!metricsResponse.ok || !bucketsResponse.ok) {
-    return json({ configured: false, message: "Supabase rechazó la lectura de métricas. Revisa el permiso database_read del token." }, 502);
+    const failed = metricsResponse.ok ? bucketsResponse : metricsResponse;
+    const detail = (await failed.text().catch(() => "")).slice(0, 300);
+    const hint = failed.status === 401 || failed.status === 403
+      ? "El token de gestión no es válido o no tiene permiso database_read sobre este proyecto."
+      : failed.status === 404
+      ? "COFRADEO_PROJECT_REF no coincide con ningún proyecto accesible con ese token."
+      : "La Management API de Supabase rechazó la consulta.";
+    return json({
+      configured: false,
+      message: `${hint} (HTTP ${failed.status}${detail ? `: ${detail}` : ""})`,
+    }, 502);
   }
   const metricRows = rows(await metricsResponse.json());
   const bucketRows = rows(await bucketsResponse.json());
