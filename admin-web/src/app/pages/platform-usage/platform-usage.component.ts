@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { PlatformUsage, PlatformUsageService } from '../../core/platform/platform-usage.service';
+import { StorageCleanupComponent } from './storage-cleanup.component';
 
 @Component({
   selector: 'app-platform-usage',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, StorageCleanupComponent],
   templateUrl: './platform-usage.component.html',
   styleUrl: './platform-usage.component.scss',
 })

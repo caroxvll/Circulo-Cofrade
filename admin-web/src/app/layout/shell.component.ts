@@ -49,6 +49,8 @@ const NAV_ICON_PATHS: Record<JuntaModuleId, string> = {
     'M4 9h3l5-4v14l-5-4H4V9Zm13.5 1.5a4.5 4.5 0 0 1 0 5M16 8a7 7 0 0 1 0 10',
   'platform-usage':
     'M4 19V9m5 10V5m5 14v-7m5 7V3M3 21h18',
+  'app-version':
+    'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm4 5v6m-2.5-2.5L12 14l2.5-2.5M11 18h2',
   companies:
     'M4 20h16M6 20V6a1 1 0 0 1 1-1h5v15M12 9h6a1 1 0 0 1 1 1v10M9 9h.01M9 12h.01M9 15h.01M15 12h.01M15 15h.01',
   finance:

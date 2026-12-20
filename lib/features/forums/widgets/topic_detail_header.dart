@@ -26,6 +26,7 @@ import 'related_forum_chip.dart';
 import 'topic_author_badge.dart';
 import 'topic_follow_button.dart';
 import 'topic_status_badge.dart';
+import 'x_source.dart';
 import 'season_hub_chip.dart';
 import '../utils/season_hub_context.dart';
 import '../utils/noticias_forum.dart';
@@ -447,6 +448,60 @@ class _TopicAuthorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final xSource = topic.isFromX ? topic.source : null;
+    if (xSource != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          XSourceBoardTap(
+              source: xSource,
+              borderRadius: BorderRadius.circular(8),
+              child: Row(
+                children: [
+                  XSourceCrest(source: xSource, size: 34),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          xSourceDisplayName(xSource),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TopicDetailTypography.meta(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          xSourceViaLine(xSource),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TopicDetailTypography.meta(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '${topic.timeAgo} · compartido por $editorialPublicName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TopicDetailTypography.meta(
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          OpenOnXButton(source: xSource, compact: true),
+        ],
+      );
+    }
+
     if (topic.isEditorial) {
       final via = editorialViaLabel(topic);
       return Row(

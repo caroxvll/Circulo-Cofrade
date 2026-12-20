@@ -174,6 +174,67 @@ List<String> parseGalleryImageUrls(Object? raw) {
   return urls;
 }
 
+/// Origen externo de una publicación de Para ti (hoy: post de una hermandad
+/// en X). Sale de las columnas `source_*` de `forum_topics`.
+class TopicSource {
+  const TopicSource({
+    required this.kind,
+    this.topicId,
+    this.forumId,
+    this.name,
+    this.avatarUrl,
+    this.handle,
+    this.url,
+  });
+
+  /// `x`.
+  final String kind;
+
+  /// Tablón de la hermandad (escudo, enlace).
+  final String? topicId;
+  final String? forumId;
+
+  /// Título del tablón («Domingo de Ramos · Hdad. de la Hiniesta»).
+  final String? name;
+  final String? avatarUrl;
+
+  /// Sin «@».
+  final String? handle;
+
+  /// Post original.
+  final String? url;
+
+  bool get isX => kind == 'x';
+
+  String get atHandle {
+    final raw = handle?.trim() ?? '';
+    if (raw.isEmpty) return '';
+    return raw.startsWith('@') ? raw : '@$raw';
+  }
+
+  static String? _clean(Object? raw) {
+    if (raw is! String) return null;
+    final value = raw.trim();
+    return value.isEmpty ? null : value;
+  }
+
+  /// Null si la fila no tiene origen (o la columna aún no existe).
+  static TopicSource? fromRow(Map<String, dynamic> row) {
+    final kind = _clean(row['source_kind']);
+    if (kind == null) return null;
+    final handle = _clean(row['source_handle']);
+    return TopicSource(
+      kind: kind,
+      topicId: _clean(row['source_topic_id']),
+      forumId: _clean(row['source_forum_id']),
+      name: _clean(row['source_name']),
+      avatarUrl: _clean(row['source_avatar_url']),
+      handle: handle?.replaceFirst(RegExp('^@'), ''),
+      url: _clean(row['source_url']),
+    );
+  }
+}
+
 class ForumTopic {
   const ForumTopic({
     required this.id,
@@ -221,6 +282,7 @@ class ForumTopic {
     this.relatedForumId,
     this.newsGroupId,
     this.calendarEventId,
+    this.source,
   });
 
   final String id;
@@ -295,6 +357,12 @@ class ForumTopic {
   /// Evento de Cuaresma del que sale esta noticia. Null si es suelta.
   final String? calendarEventId;
 
+  /// Publicación de Para ti que viene de fuera (post de una hermandad en X).
+  final TopicSource? source;
+
+  /// Editorial traída de X: se pinta con el escudo de la hermandad.
+  bool get isFromX => isEditorial && (source?.isX ?? false);
+
   bool get isPublished => status == TopicStatus.published;
   bool get isPending => status == TopicStatus.pending;
   bool get isRejected => status == TopicStatus.rejected;
@@ -339,9 +407,10 @@ class ForumTopic {
     }
     return urls;
   }
-  /// Noticias es solo lectura editorial: sin comentarios.
+  /// Noticias es solo lectura editorial: sin comentarios. Los posts de
+  /// hermandades traídos de X tampoco: solo reacciones.
   bool get acceptsReplies =>
-      isPublished && !isClosed && forumId != 'noticias';
+      isPublished && !isClosed && forumId != 'noticias' && !isFromX;
 
   int get sortTimestamp => createdAt?.millisecondsSinceEpoch ?? 0;
 
@@ -391,6 +460,7 @@ class ForumTopic {
     String? relatedForumId,
     Object? newsGroupId = _keepNewsGroup,
     String? calendarEventId,
+    TopicSource? source,
   }) {
     return ForumTopic(
       id: id ?? this.id,
@@ -440,6 +510,7 @@ class ForumTopic {
           ? this.newsGroupId
           : newsGroupId as String?,
       calendarEventId: calendarEventId ?? this.calendarEventId,
+      source: source ?? this.source,
     );
   }
 }

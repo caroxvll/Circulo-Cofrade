@@ -1,0 +1,316 @@
+<section class="cleanup">
+  <div class="cleanup-head">
+    <h2>Liberar espacio</h2>
+    <p>Siempre verás la lista y lo que se libera antes de borrar nada.</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" [class.on]="tab() === 'orphans'" (click)="setTab('orphans')">
+      Archivos sin uso <small>sin riesgo</small>
+    </button>
+    <button type="button" role="tab" [class.on]="tab() === 'content'" (click)="setTab('content')">
+      Contenido antiguo
+    </button>
+    <button type="button" role="tab" [class.on]="tab() === 'topics'" (click)="setTab('topics')">
+      Temas sin actividad
+    </button>
+  </div>
+
+  @if (error()) {
+    <div class="msg error">{{ error() }}</div>
+  }
+  @if (notice()) {
+    <div class="msg ok">{{ notice() }}</div>
+  }
+
+  <!-- 1 · Huérfanos -->
+  @if (tab() === 'orphans') {
+    <div class="pane">
+      <p class="explain">
+        Imágenes que ya no usa ningún evento, noticia, publicación, perfil ni anuncio: portadas que
+        cambiaste por otras, restos de cosas borradas… Se buscan en todo Supabase y solo se cuentan
+        las de hace más de 7 días.
+      </p>
+      <div class="bar">
+        <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="scanOrphans()">
+          {{ busy() && !orphans() ? 'Buscando…' : orphans() ? 'Volver a buscar' : 'Buscar archivos sin uso' }}
+        </button>
+        @if (orphans()?.length) {
+          <label class="check-all">
+            <input
+              type="checkbox"
+              [checked]="orphanSelection().items.length === orphans()!.length"
+              (change)="toggleAllOrphans($any($event.target).checked)"
+            />
+            Todos
+          </label>
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="busy() || !orphanSelection().items.length"
+            (click)="deleteOrphans()"
+          >
+            Borrar {{ orphanSelection().items.length }} · {{ bytes(orphanSelection().bytes) }}
+          </button>
+        }
+      </div>
+
+      @if (orphans()?.length) {
+        <ul class="files">
+          @for (o of orphans(); track orphanKey(o)) {
+            <li [class.off]="!orphanSelected().has(orphanKey(o))">
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="orphanSelected().has(orphanKey(o))"
+                  (change)="toggleOrphan(o)"
+                />
+                @if (isImage(o.name)) {
+                  <img [src]="o.url" alt="" loading="lazy" />
+                } @else {
+                  <span class="file-icon">📄</span>
+                }
+                <span class="file-meta">
+                  <b>{{ o.bucket }}</b>
+                  <small>{{ o.name }}</small>
+                </span>
+                <span class="file-size">
+                  {{ bytes(o.bytes) }}
+                  <small>{{ o.createdAt | date: 'd MMM y' }}</small>
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
+  <!-- 2 y 3 · Contenido antiguo -->
+  @if (tab() === 'content') {
+    <div class="pane">
+      <p class="explain">
+        Elige qué y desde cuándo. Puedes <b>quitar solo las imágenes</b> (el texto se queda) o
+        <b>borrarlo del todo</b>. Por defecto no hay nada marcado.
+      </p>
+      <div class="bar">
+        <select [ngModel]="kind()" (ngModelChange)="kind.set($event); candidates.set(null)">
+          @for (k of kindOptions; track k.value) {
+            <option [value]="k.value">{{ k.label }}</option>
+          }
+        </select>
+        <span>de hace más de</span>
+        <select [ngModel]="months()" (ngModelChange)="months.set(+$event); candidates.set(null)">
+          @for (m of monthOptions; track m) {
+            <option [value]="m">{{ m }} meses</option>
+          }
+        </select>
+        <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="searchContent()">
+          {{ busy() && !candidates() ? 'Buscando…' : 'Buscar' }}
+        </button>
+      </div>
+
+      @if (candidates()?.length) {
+        <div class="bar sticky">
+          <label class="check-all">
+            <input
+              type="checkbox"
+              [checked]="selection().items.length > 0"
+              (change)="toggleAll($any($event.target).checked)"
+            />
+            {{ selection().items.length }} de {{ candidates()!.length }} elegidos
+            @if (selection().bytes) {
+              · {{ bytes(selection().bytes) }} en imágenes
+            }
+          </label>
+          <span class="grow"></span>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="busy() || !selection().withImages"
+            (click)="applyContent('strip')"
+          >
+            Quitar solo imágenes
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="busy() || !selection().items.length"
+            (click)="applyContent('delete')"
+          >
+            Borrar del todo
+          </button>
+        </div>
+
+        <ul class="rows">
+          @for (c of candidates(); track c.id) {
+            <li [class.blocked]="c.blockedReason" [class.on]="selected().has(c.id)">
+              <label>
+                <input
+                  type="checkbox"
+                  [disabled]="!!c.blockedReason"
+                  [checked]="selected().has(c.id)"
+                  (change)="toggle(c.id)"
+                />
+                <span class="row-main">
+                  <b>{{ c.title }}</b>
+                  <small>
+                    {{ labels(kind()).when }} {{ c.happenedAt | date: 'd MMM y' }}
+                    @if (c.detail) {
+                      · {{ c.detail }}
+                    }
+                  </small>
+                  @if (c.blockedReason) {
+                    <small class="why">{{ c.blockedReason }}</small>
+                  }
+                </span>
+                <span class="row-size">
+                  @if (c.imageCount) {
+                    {{ c.imageCount }} img · {{ bytes(c.imageBytes) }}
+                  } @else {
+                    <em>sin imágenes</em>
+                  }
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
+  <!-- 4 · Temas sin actividad -->
+  @if (tab() === 'topics') {
+    <div class="pane">
+      <p class="explain">
+        Temas de los foros en los que nadie escribe. Al <b>cerrarlos</b> siguen visibles con todos
+        sus mensajes, pero ya no aceptan respuestas. No se borra nada (ocupan muy poco: es para que
+        los foros se vean vivos). No incluye tablones de hermandad, noticias, fijados ni Para ti.
+      </p>
+      <div class="bar">
+        <span>Sin mensajes desde hace más de</span>
+        <select [ngModel]="topicMonths()" (ngModelChange)="topicMonths.set(+$event); topics.set(null)">
+          @for (m of monthOptions; track m) {
+            <option [value]="m">{{ m }} meses</option>
+          }
+        </select>
+        <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="searchTopics()">
+          {{ busy() && !topics() ? 'Buscando…' : 'Buscar' }}
+        </button>
+        @if (topics()?.length) {
+          <label class="check-all">
+            <input
+              type="checkbox"
+              [checked]="topicSelected().size === topics()!.length"
+              (change)="toggleAllTopics($any($event.target).checked)"
+            />
+            Todos
+          </label>
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="busy() || !topicSelected().size"
+            (click)="closeTopics()"
+          >
+            Cerrar {{ topicSelected().size }} temas
+          </button>
+        }
+      </div>
+
+
+      @if (topics()?.length) {
+        <ul class="rows">
+          @for (t of topics(); track t.id) {
+            <li [class.on]="topicSelected().has(t.id)">
+              <label>
+                <input type="checkbox" [checked]="topicSelected().has(t.id)" (change)="toggleTopic(t.id)" />
+                <span class="row-main">
+                  <b>{{ t.title }}</b>
+                  <small>Último mensaje {{ t.happenedAt | date: 'd MMM y' }} · {{ t.detail }}</small>
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</section>
+
+<!-- Confirmación propia (en vez de la ventana del navegador) -->
+@if (dialog(); as d) {
+  <div class="dialog-backdrop" (click)="closeDialog(false)">
+    <div
+      class="confirm"
+      [attr.data-tone]="d.tone"
+      role="alertdialog"
+      aria-modal="true"
+      [attr.aria-label]="d.title"
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="closeDialog(false)"
+    >
+      <div class="confirm-head">
+        <span class="confirm-icon" aria-hidden="true">
+          {{ d.tone === 'danger' ? '!' : d.tone === 'warn' ? '⚠' : 'i' }}
+        </span>
+        <div>
+          <h3>{{ d.title }}</h3>
+          <p>{{ d.message }}</p>
+        </div>
+      </div>
+
+      @if (d.points.length) {
+        <ul class="confirm-points">
+          @for (point of d.points; track $index) {
+            <li>{{ point }}</li>
+          }
+        </ul>
+      }
+
+      @if (d.preview.length) {
+        <div class="confirm-preview">
+          @for (item of d.preview; track $index) {
+            <div>
+              <b>{{ item.label }}</b>
+              <small>{{ item.meta }}</small>
+            </div>
+          }
+          @if (d.more) {
+            <em>y {{ d.more }} más</em>
+          }
+        </div>
+      }
+
+      @if (d.totals) {
+        <p class="confirm-totals">{{ d.totals }}</p>
+      }
+
+      @if (d.requireWord) {
+        <label class="confirm-word">
+          Para confirmar, escribe <b>{{ d.requireWord }}</b>
+          <input
+            #wordInput
+            [ngModel]="typed()"
+            (ngModelChange)="typed.set($event)"
+            (keydown.enter)="closeDialog(true)"
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="d.requireWord"
+          />
+        </label>
+      }
+
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-ghost" (click)="closeDialog(false)">Cancelar</button>
+        <button
+          type="button"
+          class="btn confirm-go"
+          [disabled]="!canConfirm()"
+          (click)="closeDialog(true)"
+        >
+          {{ d.confirmLabel }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

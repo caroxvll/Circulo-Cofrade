@@ -246,6 +246,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'version-app',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./pages/app-version/app-version.component').then(
+            (m) => m.AppVersionPageComponent,
+          ),
+      },
+      {
         path: 'empresas',
         canActivate: [adminGuard],
         loadComponent: () =>

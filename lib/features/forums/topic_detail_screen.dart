@@ -1366,7 +1366,7 @@ class _TopicDetailScreenState extends ConsumerState<TopicDetailScreen> {
                         ),
                       ),
                     ),
-                  if (!isHermandadBoard && !isNoticias)
+                  if (!isHermandadBoard && !isNoticias && !topic.isFromX)
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
                       sliver: SliverToBoxAdapter(
@@ -1409,7 +1409,10 @@ class _TopicDetailScreenState extends ConsumerState<TopicDetailScreen> {
                         ),
                       ),
                     ),
-                  if (!isNoticias) ...buildRepliesSlivers(),
+                  // Post de una hermandad traído de X: solo reacciones.
+                  if (!isNoticias && !topic.isFromX) ...buildRepliesSlivers(),
+                  if (topic.isFromX)
+                    const SliverToBoxAdapter(child: _XReactionsOnlyNote()),
                 ],
               ),
             ),
@@ -1931,6 +1934,36 @@ class _TopicDetailOverflowMenu extends StatelessWidget {
             child: Text('Reportar tema'),
           ),
       ],
+    );
+  }
+}
+
+/// Bajo las reacciones de un post de hermandad traído de X.
+class _XReactionsOnlyNote extends StatelessWidget {
+  const _XReactionsOnlyNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+      child: Row(
+        children: [
+          Icon(
+            Icons.forum_outlined,
+            size: 15,
+            color: AppColors.textMuted.withValues(alpha: 0.9),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Publicación de la hermandad en X: aquí solo se reacciona, sin comentarios.',
+              style: AppTypography.bodyMedium(
+                color: AppColors.textMuted,
+              ).copyWith(fontSize: 13, height: 1.35),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

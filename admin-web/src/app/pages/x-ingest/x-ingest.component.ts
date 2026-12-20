@@ -16,11 +16,15 @@ import {
 import {
   buildParaTiPrompt,
   cleanTweetText,
+  formatDuration,
   photoThumb,
   samePhoto,
   stripSocialNoise,
   suggestTitle,
+  tweetHasVideoWithoutMp4,
   tweetPhotos,
+  tweetVideo,
+  TweetVideo,
 } from '../../core/x-ingest/x-ingest-text';
 import { NewsService } from '../../core/news/news.service';
 import { parseNewsList } from '../news/news-import';
@@ -349,6 +353,35 @@ export class XIngestPageComponent implements OnInit {
     return tweetPhotos(draft.media);
   }
 
+  /** Borradores en los que se eligió publicar sin el vídeo (solo fotos). */
+  private readonly videoOff = signal<ReadonlySet<string>>(new Set());
+
+  /** Vídeo del post (MP4 de X), aunque se haya desactivado. */
+  tweetVideo(draft: XIngestDraft): TweetVideo | null {
+    return tweetVideo(draft.media);
+  }
+
+  /** Vídeo que se publicará; null = con fotos. */
+  videoOf(draft: XIngestDraft): TweetVideo | null {
+    if (this.videoOff().has(draft.id)) return null;
+    return tweetVideo(draft.media);
+  }
+
+  setUseVideo(draft: XIngestDraft, use: boolean): void {
+    const next = new Set(this.videoOff());
+    if (use) next.delete(draft.id);
+    else next.add(draft.id);
+    this.videoOff.set(next);
+  }
+
+  videoMissingMp4(draft: XIngestDraft): boolean {
+    return !tweetVideo(draft.media) && tweetHasVideoWithoutMp4(draft.media);
+  }
+
+  duration(ms: number | null): string {
+    return formatDuration(ms);
+  }
+
   /** Portada efectiva: '' = sin portada. */
   coverOf(draft: XIngestDraft): string {
     return draft.coverImageUrl ?? '';
@@ -519,13 +552,19 @@ export class XIngestPageComponent implements OnInit {
     this.error.set(null);
     this.notice.set(null);
     try {
+      const video = this.videoOf(draft);
       await this.api.publishParaTi({
         draftId: draft.id,
         title: draft.title,
         body: draft.body,
-        coverImageUrl: draft.coverImageUrl || null,
-        coverImageCredit: draft.coverImageUrl ? draft.coverImageCredit : '',
-        galleryImageUrls: draft.coverImageUrl ? draft.galleryImageUrls : [],
+        coverImageUrl: draft.coverImageUrl || video?.posterUrl || null,
+        coverImageCredit:
+          draft.coverImageUrl || video
+            ? draft.coverImageCredit || `Vídeo: @${draft.handle} en X`
+            : '',
+        galleryImageUrls: draft.coverImageUrl && !video ? draft.galleryImageUrls : [],
+        videoUrl: video?.url ?? null,
+        videoPosterUrl: video?.posterUrl ?? null,
       });
       this.selectNextAfter(draft.id, draft.topicId);
       this.drafts.set(await this.api.fetchDrafts());

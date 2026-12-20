@@ -13,4 +13,5 @@
       <div class="buckets">@for (bucket of data.buckets; track bucket.bucket) { <article><strong>{{ bucket.bucket }}</strong><span>{{ bucket.files }} archivos</span><b>{{ bytes(bucket.bytes) }}</b></article> }</div>
     }
   }
+  <app-storage-cleanup (changed)="refresh()" />
 </section>

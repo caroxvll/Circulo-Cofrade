@@ -19,6 +19,7 @@ export type JuntaModuleId =
   | 'season'
   | 'ads'
   | 'platform-usage'
+  | 'app-version'
   | 'companies'
   | 'finance'
   | 'quiz'
@@ -217,6 +218,16 @@ export const JUNTA_MODULES: JuntaModuleDef[] = [
     route: '/app/consumo',
     section: 'platform',
     adminOnly: true,
+    comingSoon: false,
+  },
+  {
+    id: 'app-version',
+    label: 'Versión de la app',
+    shortLabel: 'Versión app',
+    route: '/app/version-app',
+    section: 'platform',
+    adminOnly: true,
+    webOnly: true,
     comingSoon: false,
   },
   {

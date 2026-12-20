@@ -330,10 +330,14 @@ export class XIngestService {
     coverImageUrl: string | null;
     coverImageCredit: string;
     galleryImageUrls: string[];
+    /** MP4 de X; null = publicar con fotos. */
+    videoUrl?: string | null;
+    videoPosterUrl?: string | null;
   }): Promise<string> {
     const title = input.title.trim();
     if (title.length < 3) throw new Error('Pon un título de al menos 3 caracteres.');
-    if (!input.body.trim() && !input.coverImageUrl) {
+    const videoUrl = input.videoUrl?.trim() || null;
+    if (!input.body.trim() && !input.coverImageUrl && !videoUrl) {
       throw new Error('Escribe un texto o elige una portada.');
     }
     const { data, error } = await getSupabase().rpc('x_ingest_publish_para_ti', {
@@ -342,11 +346,14 @@ export class XIngestService {
       p_body: input.body.trim(),
       p_cover_image_url: input.coverImageUrl,
       p_cover_image_credit: input.coverImageCredit.trim() || null,
-      p_gallery_image_urls: input.coverImageUrl ? input.galleryImageUrls.slice(0, 3) : [],
+      p_gallery_image_urls:
+        input.coverImageUrl && !videoUrl ? input.galleryImageUrls.slice(0, 3) : [],
+      p_video_url: videoUrl,
+      p_video_poster_url: videoUrl ? input.videoPosterUrl?.trim() || null : null,
     });
     if (error) {
       if (/x_ingest_publish_para_ti|function .* does not exist|schema cache/i.test(error.message)) {
-        throw new Error('Falta ejecutar supabase/x_ingest_para_ti.sql en Supabase.');
+        throw new Error('Falta ejecutar supabase/x_ingest_source.sql en Supabase.');
       }
       throw error;
     }

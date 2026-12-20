@@ -36,7 +36,16 @@ export function stripSocialNoise(text: string): string {
   out = out.replace(/(\s*[#@][\p{L}\p{N}_]+[\s.,·|]*)+$/u, '');
   // Dentro del texto: #SemanaSanta → SemanaSanta, @hermandad → hermandad.
   out = out.replace(/(^|\s)[#@]([\p{L}\p{N}_]+)/gu, '$1$2');
+  // Separadores decorativos al principio o final de línea: «TÍTULO |».
+  out = out.replace(SEPARATOR_EDGES, '');
   return tidy(out);
+}
+
+/** «|», «│», «·», «•», «—» sueltos al borde de una línea. */
+const SEPARATOR_EDGES = /^[ \t]*[|│¦·•—–][ \t]*|[ \t]*[|│¦·•—–][ \t]*$/gmu;
+
+function trimSeparators(text: string): string {
+  return text.replace(/^[\s|│¦·•—–\-:]+|[\s|│¦·•—–\-:.]+$/gu, '').trim();
 }
 
 /** Abreviaturas cofrades que llevan punto y no cierran frase. */
@@ -66,13 +75,17 @@ function withoutEmoji(text: string): string {
 /** Primera frase con sustancia, recortada a ~110 caracteres. */
 export function suggestTitle(text: string): string {
   const clean = stripSocialNoise(text);
-  const firstLine =
-    clean
-      .split('\n')
-      .map((l) => l.trim())
-      .find((l) => l.length >= 3) ?? '';
-  const sentence = firstSentence(withoutEmoji(firstLine));
-  const trimmed = sentence.replace(/[.:]$/, '').trim();
+  const lines = clean
+    .split('\n')
+    .map((l) => trimSeparators(withoutEmoji(l)))
+    .filter((l) => l.length >= 3);
+  let head = lines[0] ?? '';
+  // Antetítulo corto («DESCONTANDO SEMANAS |»): se une con la línea siguiente.
+  if (head.length < 28 && lines[1] && !/[.!?]$/.test(head)) {
+    head = `${head} · ${lines[1]}`;
+  }
+  const sentence = firstSentence(head);
+  const trimmed = trimSeparators(sentence);
   if (trimmed.length <= 110) return trimmed;
   const cut = trimmed.slice(0, 107);
   const space = cut.lastIndexOf(' ');
@@ -122,6 +135,50 @@ export function tweetPhotos(media: Array<Record<string, string>>): string[] {
     if (!urls.includes(url)) urls.push(url);
   }
   return urls;
+}
+
+export interface TweetVideo {
+  /** MP4 de video.twimg.com (mejor calidad que dio X). */
+  url: string;
+  /** Fotograma de X (grande) para el póster. */
+  posterUrl: string | null;
+  durationMs: number | null;
+  isGif: boolean;
+}
+
+/**
+ * Primer vídeo/GIF del post con MP4. Los borradores importados antes de
+ * pedir `variants` a X no lo traen: solo tienen el fotograma.
+ */
+export function tweetVideo(media: Array<Record<string, string>>): TweetVideo | null {
+  for (const item of media) {
+    const type = item['type'];
+    if (type !== 'video' && type !== 'animated_gif') continue;
+    const url = item['videoUrl'];
+    if (!url || !/^https:\/\/video\.twimg\.com\//i.test(url)) continue;
+    const duration = Number(item['durationMs']);
+    return {
+      url,
+      posterUrl: item['previewUrl'] ? twimgVariant(item['previewUrl'], 'large') : null,
+      durationMs: Number.isFinite(duration) && duration > 0 ? duration : null,
+      isGif: type === 'animated_gif',
+    };
+  }
+  return null;
+}
+
+/** El post traía vídeo pero el borrador no tiene el MP4 (importado antes). */
+export function tweetHasVideoWithoutMp4(media: Array<Record<string, string>>): boolean {
+  return media.some(
+    (item) => (item['type'] === 'video' || item['type'] === 'animated_gif') && !item['videoUrl'],
+  );
+}
+
+/** «0:42» */
+export function formatDuration(ms: number | null): string {
+  if (!ms) return '';
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 /** Miniatura ligera para los selectores. */

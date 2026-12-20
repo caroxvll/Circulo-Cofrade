@@ -10,6 +10,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   file_selector_windows
   firebase_core
   geolocator_windows
+  sentry_flutter
   share_plus
   url_launcher_windows
   window_to_front

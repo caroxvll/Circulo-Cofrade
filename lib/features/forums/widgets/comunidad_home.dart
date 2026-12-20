@@ -58,6 +58,7 @@ import '../../profile/open_hermandad_picker.dart';
 import '../../search/follows_provider.dart';
 import 'forum_pillar_icon_mark.dart';
 import 'para_ti_live_events_band.dart';
+import 'x_source.dart';
 
 /// Portada de Comunidad: lo que se mueve, lo que sigues y los foros.
 class ComunidadHome extends ConsumerStatefulWidget {
@@ -157,21 +158,51 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
           child: Stack(
             children: [
               Positioned.fill(
-                child: ListView(
-                  physics: _scrollPhysics,
-                  padding: EdgeInsets.only(
-                    bottom: canPublishEditorial ? 104 : 24,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    // Scroll infinito: a ~1,5 pantallas del final, otra tanda.
+                    if (_forYouFilter == _ForYouFilter.todo &&
+                        river.hasMore &&
+                        !river.loadingMore &&
+                        !river.loadMoreFailed &&
+                        notification.metrics.axis == Axis.vertical &&
+                        notification.metrics.extentAfter <
+                            notification.metrics.viewportDimension * 1.5) {
+                      ref
+                          .read(publishedEditorialPostsProvider.notifier)
+                          .loadMore();
+                    }
+                    return false;
+                  },
+                  child: ListView.builder(
+                    physics: _scrollPhysics,
+                    padding: EdgeInsets.only(
+                      bottom: canPublishEditorial ? 104 : 24,
+                    ),
+                    itemCount: feed.isEmpty ? 1 : feed.length + 1,
+                    itemBuilder: (context, index) {
+                      if (feed.isEmpty) {
+                        return _EmptyNote(
+                          text: cards.isEmpty && river.entries.isEmpty
+                              ? 'Cuando haya temas nuevos, aparecerán aquí.'
+                              : _forYouFilter.emptyLabel,
+                        );
+                      }
+                      if (index < feed.length) return feed[index];
+                      void loadMore() => ref
+                          .read(publishedEditorialPostsProvider.notifier)
+                          .loadMore();
+                      return _ParaTiFeedFooter(
+                        visible: _forYouFilter == _ForYouFilter.todo &&
+                            river.settled,
+                        hasMore: river.hasMore,
+                        loading: river.loadingMore,
+                        failed: river.loadMoreFailed,
+                        onNeedMore: loadMore,
+                        onRetry: loadMore,
+                      );
+                    },
                   ),
-                  children: [
-                    if (feed.isEmpty)
-                      _EmptyNote(
-                        text: cards.isEmpty && river.entries.isEmpty
-                            ? 'Cuando haya temas nuevos, aparecerán aquí.'
-                            : _forYouFilter.emptyLabel,
-                      )
-                    else
-                      for (final piece in feed) piece,
-                  ],
                 ),
               ),
               if (canPublishEditorial)
@@ -228,6 +259,22 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
             ),
           ),
     ]..sort((a, b) => b.at.compareTo(a.at));
+
+    // Mientras queden publicaciones por bajar, lo más antiguo que la última
+    // cargada espera: si no, saldría ahora y la siguiente tanda lo empujaría.
+    if (_forYouFilter == _ForYouFilter.todo && river.hasMore) {
+      final editorialTimes = [
+        for (final entry in river.entries)
+          if (entry is ParaTiEditorial) entry.at.millisecondsSinceEpoch,
+      ];
+      if (editorialTimes.isNotEmpty) {
+        final oldest = editorialTimes.reduce((a, b) => a < b ? a : b);
+        return [
+          for (final piece in ranked)
+            if (piece.at >= oldest) piece.child,
+        ];
+      }
+    }
 
     return [for (final piece in ranked) piece.child];
   }
@@ -883,6 +930,97 @@ class _ParaTiLiveUpdate extends StatelessWidget {
   }
 }
 
+/// Pie del scroll infinito de Para ti: cargando, reintentar o «estás al día».
+class _ParaTiFeedFooter extends StatelessWidget {
+  const _ParaTiFeedFooter({
+    required this.visible,
+    required this.hasMore,
+    required this.loading,
+    required this.failed,
+    required this.onNeedMore,
+    required this.onRetry,
+  });
+
+  final bool visible;
+  final bool hasMore;
+  final bool loading;
+  final bool failed;
+
+  /// Se llama al construirse el pie (ya está cerca de verse): si la tanda
+  /// cabe en pantalla no hay scroll que dispare la siguiente.
+  final VoidCallback onNeedMore;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!visible) return const SizedBox(height: 8);
+
+    if (hasMore && !loading && !failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => onNeedMore());
+    }
+
+    final muted = AppTypography.labelSmall(color: AppColors.textMuted)
+        .copyWith(fontSize: 12, height: 1.3);
+
+    final Widget child;
+    if (failed) {
+      child = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('No se pudieron cargar más publicaciones.', style: muted),
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(foregroundColor: AppColors.burgundy),
+            child: const Text('Reintentar'),
+          ),
+        ],
+      );
+    } else if (hasMore) {
+      child = const SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: AppColors.gold,
+        ),
+      );
+    } else {
+      child = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 1,
+            color: AppColors.gold.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Estás al día',
+            style: AppTypography.labelSmall(color: AppColors.goldDark)
+                .copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                  fontSize: 11,
+                ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Lo más antiguo sigue en Noticias y en los foros.',
+            textAlign: TextAlign.center,
+            style: muted,
+          ),
+        ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+      child: Center(child: child),
+    );
+  }
+}
+
 class _ParaTiEditorialCard extends StatelessWidget {
   const _ParaTiEditorialCard({required this.topic});
 
@@ -924,6 +1062,17 @@ class _ParaTiEditorialCard extends StatelessWidget {
             maxPreviewHeight: 560,
             showExpandHint: false,
           );
+
+    final source = topic.isFromX ? topic.source : null;
+    if (source != null) {
+      return _ParaTiXCard(
+        topic: topic,
+        source: source,
+        excerpt: excerpt,
+        media: media,
+        isVideo: isVideo,
+      );
+    }
 
     return _TimelinePost(
       onTap: () => context.push('/foros/${topic.forumId}/tema/${topic.id}'),
@@ -1003,6 +1152,113 @@ class _ParaTiEditorialCard extends StatelessWidget {
               _FeedMetric(
                 icon: Icons.visibility_outlined,
                 value: formatCount(topic.viewCount),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Para ti · post de una hermandad traído de X. Enmarcado, con su escudo y
+/// la insignia de X; Círculo Cofrade queda como «compartido por».
+class _ParaTiXCard extends StatelessWidget {
+  const _ParaTiXCard({
+    required this.topic,
+    required this.source,
+    required this.excerpt,
+    required this.media,
+    required this.isVideo,
+  });
+
+  final ForumTopic topic;
+  final TopicSource source;
+  final String excerpt;
+  final Widget? media;
+  final bool isVideo;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => context.push('/foros/${topic.forumId}/tema/${topic.id}');
+
+    return _TimelinePost(
+      framed: true,
+      onTap: open,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              XSourceBoardTap(
+                source: source,
+                borderRadius: BorderRadius.circular(22),
+                child: XSourceCrest(source: source, size: 40),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      xSourceDisplayName(source),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.hermandadName().copyWith(
+                        fontSize: 16.5,
+                        height: 1.05,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${xSourceViaLine(source)} · ${topic.timeAgo}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelSmall().copyWith(
+                        fontSize: 12,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _OpenPostButton(label: 'Ver', onTap: open),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _Chip(label: isVideo ? 'Vídeo · Desde X' : 'Desde X'),
+              if (topic.calendarEventId case final eventId?)
+                _EditorialLiveLink(eventId: eventId),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _PulsePostFace(title: topic.title, excerpt: excerpt, media: media),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              // Solo reacciones: sin contador de comentarios.
+              _FeedMetric(
+                icon: Icons.visibility_outlined,
+                value: formatCount(topic.viewCount),
+              ),
+              const Spacer(),
+              const AppLogo(size: 14, useIconVariant: true, circular: true),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  'Compartido por $editorialPublicName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.labelSmall(
+                    color: AppColors.textMuted,
+                  ).copyWith(fontSize: 11, height: 1.1),
+                ),
               ),
             ],
           ),
@@ -1644,13 +1900,69 @@ class _TopicActivityCard extends ConsumerWidget {
 }
 
 class _TimelinePost extends StatelessWidget {
-  const _TimelinePost({required this.onTap, required this.child});
+  const _TimelinePost({
+    required this.onTap,
+    required this.child,
+    this.framed = false,
+  });
 
   final VoidCallback onTap;
   final Widget child;
 
+  /// Tarjeta enmarcada (borde dorado fino): publicaciones traídas de X.
+  final bool framed;
+
   @override
   Widget build(BuildContext context) {
+    if (framed) {
+      const radius = BorderRadius.all(Radius.circular(18));
+      return DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.surface.withValues(alpha: 0.92),
+                  AppColors.surfaceAlt.withValues(alpha: 0.55),
+                ],
+              ),
+              border: Border.all(
+                color: AppColors.gold.withValues(alpha: 0.5),
+                width: 0.9,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.goldDark.withValues(alpha: 0.07),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                splashColor: AppColors.burgundy.withValues(alpha: 0.06),
+                highlightColor: AppColors.gold.withValues(alpha: 0.05),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: Colors.transparent,
       child: InkWell(

@@ -97,29 +97,42 @@ class ForumsRepository {
     );
   }
 
-  /// Publicaciones oficiales de Círculo Cofrade para Para ti.
+  /// Publicaciones de Para ti, por tandas (scroll infinito).
   ///
-  /// Se quedan unos meses: el hilo se va llenando y no se vacía al día siguiente.
-  Future<List<ForumTopic>> fetchPublishedEditorialPosts({
-    int limit = 48,
-    Duration maxAge = const Duration(days: 120),
+  /// Paginación por fecha: [before] es el `created_at` de la última que ya se
+  /// tiene. Se pide `<=` y el llamante descarta repetidas por id, así dos
+  /// publicaciones con la misma hora no se saltan. Nada más antiguo que
+  /// [maxAge] entra en el feed (sigue en la base y se abre por enlace).
+  Future<({List<ForumTopic> topics, bool hasMore})> fetchPublishedEditorialPage({
+    int limit = 20,
+    DateTime? before,
+    Duration maxAge = const Duration(days: 180),
   }) async {
-    if (!_useRemote) return const [];
+    if (!_useRemote) return (topics: const <ForumTopic>[], hasMore: false);
 
     final cutoff = DateTime.now().toUtc().subtract(maxAge).toIso8601String();
-    final rows = await _client!
+    var query = _client!
         .from('forum_topics')
         .select('*, $_profileAuthorSelect')
         .eq('is_editorial', true)
         .eq('status', 'published')
-        .gte('created_at', cutoff)
+        .gte('created_at', cutoff);
+    if (before != null) {
+      query = query.lte('created_at', before.toUtc().toIso8601String());
+    }
+    final rows = await query
         .order('created_at', ascending: false)
+        .order('id', ascending: false)
         .limit(limit);
 
-    return rows
-        .where((row) => !_isAuthorSuspended(row))
-        .map(_topicFromRow)
-        .toList();
+    return (
+      topics: rows
+          .where((row) => !_isAuthorSuspended(row))
+          .map(_topicFromRow)
+          .toList(),
+      // Tanda llena = probablemente hay más (contando las de autor suspendido).
+      hasMore: rows.length >= limit,
+    );
   }
 
   /// Noticias oficiales publicadas desde un evento de Cuaresma.
@@ -639,6 +652,7 @@ class ForumsRepository {
           ? null
           : (row['news_group_id'] as String).trim(),
       calendarEventId: _calendarEventIdFromRow(row),
+      source: TopicSource.fromRow(row),
     );
   }
 
@@ -1138,6 +1152,7 @@ class ForumsRepository {
         newsGroupId: record.containsKey('news_group_id')
             ? parsed.newsGroupId
             : previous.newsGroupId,
+        source: parsed.source ?? previous.source,
       );
     } catch (_) {
       return null;

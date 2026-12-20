@@ -61,14 +61,30 @@ class ParaTiEditorial extends ParaTiRiverEntry {
 }
 
 class ParaTiRiver {
-  const ParaTiRiver({required this.entries, required this.settled});
+  const ParaTiRiver({
+    required this.entries,
+    required this.settled,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.loadMoreFailed = false,
+  });
 
-  const ParaTiRiver.empty() : entries = const [], settled = false;
+  const ParaTiRiver.empty()
+    : entries = const [],
+      settled = false,
+      hasMore = false,
+      loadingMore = false,
+      loadMoreFailed = false;
 
   final List<ParaTiRiverEntry> entries;
 
   /// Las fuentes ya respondieron, aunque el río esté vacío.
   final bool settled;
+
+  /// Quedan publicaciones más antiguas por bajar (scroll infinito).
+  final bool hasMore;
+  final bool loadingMore;
+  final bool loadMoreFailed;
 }
 
 final _hottestCuaresmaTopicProvider =
@@ -84,17 +100,104 @@ final _hottestCuaresmaTopicProvider =
       );
     });
 
+/// Publicaciones por tanda en Para ti.
+const paraTiPageSize = 20;
+
+/// Publicaciones de Para ti ya cargadas y si quedan más por bajar.
+class ParaTiEditorialFeed {
+  const ParaTiEditorialFeed({
+    required this.topics,
+    required this.hasMore,
+    this.loadingMore = false,
+    this.loadMoreFailed = false,
+  });
+
+  final List<ForumTopic> topics;
+  final bool hasMore;
+  final bool loadingMore;
+
+  /// La última tanda falló (sin red): se puede reintentar.
+  final bool loadMoreFailed;
+
+  ParaTiEditorialFeed copyWith({
+    List<ForumTopic>? topics,
+    bool? hasMore,
+    bool? loadingMore,
+    bool? loadMoreFailed,
+  }) {
+    return ParaTiEditorialFeed(
+      topics: topics ?? this.topics,
+      hasMore: hasMore ?? this.hasMore,
+      loadingMore: loadingMore ?? this.loadingMore,
+      loadMoreFailed: loadMoreFailed ?? this.loadMoreFailed,
+    );
+  }
+}
+
+/// Scroll infinito de Para ti: primera tanda al abrir y [loadMore] al
+/// acercarse al final. `ref.invalidate` vuelve a empezar desde arriba.
+class PublishedEditorialPostsNotifier
+    extends AsyncNotifier<ParaTiEditorialFeed> {
+  @override
+  Future<ParaTiEditorialFeed> build() async {
+    final page = await ref
+        .read(forumsRepositoryProvider)
+        .fetchPublishedEditorialPage(limit: paraTiPageSize);
+    return ParaTiEditorialFeed(topics: page.topics, hasMore: page.hasMore);
+  }
+
+  Future<void> loadMore() async {
+    final current = state.asData?.value;
+    if (current == null || !current.hasMore || current.loadingMore) return;
+    final last = current.topics.lastOrNull?.createdAt;
+    if (last == null) {
+      state = AsyncData(current.copyWith(hasMore: false));
+      return;
+    }
+
+    state = AsyncData(
+      current.copyWith(loadingMore: true, loadMoreFailed: false),
+    );
+    try {
+      final page = await ref
+          .read(forumsRepositoryProvider)
+          .fetchPublishedEditorialPage(limit: paraTiPageSize, before: last);
+      // Si mientras tanto se refrescó, esta tanda ya no vale.
+      final now = state.asData?.value;
+      if (now == null || !identical(now.topics, current.topics)) return;
+      final seen = {for (final topic in current.topics) topic.id};
+      final fresh = [
+        for (final topic in page.topics)
+          if (seen.add(topic.id)) topic,
+      ];
+      state = AsyncData(
+        ParaTiEditorialFeed(
+          topics: [...current.topics, ...fresh],
+          // Solo repetidas en una tanda llena: no avanzamos, paramos.
+          hasMore: page.hasMore && fresh.isNotEmpty,
+        ),
+      );
+    } catch (_) {
+      final now = state.asData?.value;
+      if (now == null || !identical(now.topics, current.topics)) return;
+      state = AsyncData(
+        current.copyWith(loadingMore: false, loadMoreFailed: true),
+      );
+    }
+  }
+}
+
 final publishedEditorialPostsProvider =
-    FutureProvider.autoDispose<List<ForumTopic>>((ref) async {
-  ref.keepAlive();
-  return ref.watch(forumsRepositoryProvider).fetchPublishedEditorialPosts();
-});
+    AsyncNotifierProvider<PublishedEditorialPostsNotifier, ParaTiEditorialFeed>(
+      PublishedEditorialPostsNotifier.new,
+    );
 
 /// Stream tarda minutos en un vídeo grande. Mientras haya uno «OPTIMIZANDO»,
 /// preguntamos si ya está listo y refrescamos Para ti.
 final editorialProcessingSyncProvider = Provider<void>((ref) {
   final posts =
-      ref.watch(publishedEditorialPostsProvider).asData?.value ?? const [];
+      ref.watch(publishedEditorialPostsProvider).asData?.value.topics ??
+      const <ForumTopic>[];
   final ids = [
     for (final topic in posts)
       if (topic.hasProcessingEditorialVideo) topic.id,
@@ -170,13 +273,17 @@ final paraTiRiverProvider = Provider<ParaTiRiver>((ref) {
 
   final entries = <ParaTiRiverEntry>[
     ...pulse.take(paraTiRiverLimit),
-    for (final topic in editorials.asData?.value ?? const <ForumTopic>[])
+    for (final topic in editorials.asData?.value.topics ?? const <ForumTopic>[])
       ParaTiEditorial(topic),
   ]..sort((a, b) => b.at.compareTo(a.at));
 
+  final editorialFeed = editorials.asData?.value;
   return ParaTiRiver(
     entries: entries,
     settled: settled,
+    hasMore: editorialFeed?.hasMore ?? false,
+    loadingMore: editorialFeed?.loadingMore ?? false,
+    loadMoreFailed: editorialFeed?.loadMoreFailed ?? false,
   );
 });
 

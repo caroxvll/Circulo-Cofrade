@@ -5,7 +5,7 @@ alter table public.forum_topics
   add column if not exists gallery_image_urls text[] not null default '{}';
 
 comment on column public.forum_topics.gallery_image_urls is
-  'Fotos detrás de la portada, en orden. La de delante sigue en cover_image_url. Máximo 3.';
+  'Fotos detrás de la portada, en orden. La de delante sigue en cover_image_url. Máximo 9 (10 con la portada).';
 
 -- Portada + montón. La portada no va repetida en el array.
 create or replace function public.set_editorial_gallery(
@@ -49,8 +49,9 @@ begin
   ) cleaned
   where u is not null;
 
-  if coalesce(array_length(v_gallery, 1), 0) > 3 then
-    raise exception 'Máximo 4 fotos';
+  -- Portada + 9 detrás = 10 (editorialGalleryMaxImages en la app).
+  if coalesce(array_length(v_gallery, 1), 0) > 9 then
+    raise exception 'Máximo 10 fotos';
   end if;
 
   update public.forum_topics
