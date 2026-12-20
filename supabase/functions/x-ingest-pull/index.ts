@@ -50,7 +50,17 @@ type XMedia = {
   type: string;
   url?: string;
   preview_image_url?: string;
+  duration_ms?: number;
+  variants?: Array<{ bit_rate?: number; content_type?: string; url?: string }>;
 };
+
+/** MP4 de más calidad (X entrega varias resoluciones; HLS no lo usamos). */
+function bestMp4(media: XMedia): string | null {
+  const mp4 = (media.variants ?? [])
+    .filter((v) => v.content_type === "video/mp4" && typeof v.url === "string" && v.url)
+    .sort((a, b) => (b.bit_rate ?? 0) - (a.bit_rate ?? 0));
+  return mp4[0]?.url ?? null;
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -127,17 +137,26 @@ function withoutEmoji(text: string): string {
 }
 
 /** Primera frase (o primeras palabras) como título sugerido para Para ti. */
+function trimSeparators(text: string): string {
+  return text.replace(/^[\s|│¦·•—–\-:]+|[\s|│¦·•—–\-:.]+$/gu, "").trim();
+}
+
 function suggestTitle(text: string): string {
-  const firstLine = text
+  const lines = text
     .split("\n")
-    .map((line) => line.trim())
-    .find((line) => line.replace(/[#@]\S+/g, "").trim().length >= 3) ?? "";
-  const clean = firstLine
-    .replace(/https?:\/\/\S+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  const sentence = firstSentence(withoutEmoji(clean));
-  if (sentence.length <= 110) return sentence.replace(/[.:]$/, "").trim();
+    .map((line) =>
+      trimSeparators(
+        withoutEmoji(line.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ")),
+      )
+    )
+    .filter((line) => line.replace(/[#@]\S+/g, "").trim().length >= 3);
+  let head = lines[0] ?? "";
+  // Antetítulo corto («DESCONTANDO SEMANAS |»): se une con la línea siguiente.
+  if (head.length < 28 && lines[1] && !/^[#@]/.test(lines[1]) && !/[.!?]$/.test(head)) {
+    head = `${head} · ${lines[1]}`;
+  }
+  const sentence = trimSeparators(firstSentence(head));
+  if (sentence.length <= 110) return sentence;
   const cut = sentence.slice(0, 107);
   return `${cut.slice(0, cut.lastIndexOf(" ") > 60 ? cut.lastIndexOf(" ") : 107)}…`;
 }
@@ -173,6 +192,12 @@ function mediaForTweet(
     // Solo guardamos la URL de X: no se sube nada a Storage.
     if (media.url) item.url = twimgLarge(media.url);
     if (media.preview_image_url) item.previewUrl = twimgLarge(media.preview_image_url);
+    // Vídeo / GIF: guardamos el MP4 de video.twimg.com (tampoco se sube).
+    if (media.type === "video" || media.type === "animated_gif") {
+      const mp4 = bestMp4(media);
+      if (mp4) item.videoUrl = mp4;
+      if (media.duration_ms) item.durationMs = String(media.duration_ms);
+    }
     out.push(item);
   }
   return out;
@@ -233,7 +258,7 @@ async function fetchTweets(opts: {
     max_results: String(Math.min(Math.max(opts.maxResults, 5), 20)),
     "tweet.fields": "created_at,attachments,entities,note_tweet,text",
     expansions: "attachments.media_keys",
-    "media.fields": "url,preview_image_url,type,alt_text",
+    "media.fields": "url,preview_image_url,type,alt_text,variants,duration_ms",
     exclude: "retweets,replies",
   });
   if (opts.sinceId) params.set("since_id", opts.sinceId);

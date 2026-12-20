@@ -815,6 +815,7 @@ class AdminRepository {
         if (id == null || id.isEmpty) return null;
         return id;
       }(),
+      source: TopicSource.fromRow(row),
     );
   }
 

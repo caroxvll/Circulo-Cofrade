@@ -348,13 +348,16 @@ class _EditorialComposeSheetState extends ConsumerState<_EditorialComposeSheet> 
     if (remaining <= 0) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Máximo 4 fotos')),
+        const SnackBar(
+          content: Text('Máximo $editorialGalleryMaxImages fotos'),
+        ),
       );
       return;
     }
+    // Galería: algo más comprimida que la foto suelta (hasta 10 a subir).
     final files = await ImagePicker().pickMultiImage(
-      imageQuality: 88,
-      maxWidth: 1920,
+      imageQuality: 82,
+      maxWidth: 1600,
       limit: remaining,
     );
     if (files.isEmpty) return;
@@ -368,7 +371,9 @@ class _EditorialComposeSheetState extends ConsumerState<_EditorialComposeSheet> 
     if (files.length > next.length && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Solo caben 4 fotos. La primera queda delante.'),
+          content: Text(
+            'Solo caben $editorialGalleryMaxImages fotos. La primera queda delante.',
+          ),
         ),
       );
     }
@@ -874,7 +879,7 @@ class _EditorialComposeSheetState extends ConsumerState<_EditorialComposeSheet> 
               if (_photos.length > 1) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Hasta 4. La primera queda delante.',
+                  'Hasta $editorialGalleryMaxImages · ${_photos.length} elegidas. La primera queda delante.',
                   style: JuntaUi.caption(),
                 ),
                 const SizedBox(height: 8),

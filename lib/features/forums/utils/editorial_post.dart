@@ -20,7 +20,8 @@ String editorialVideoSizeLabel(int bytes) {
 }
 
 /// Fotos de una publicación de Para ti. La primera queda delante del montón.
-const editorialGalleryMaxImages = 4;
+/// Mismo tope en supabase/editorial_gallery.sql (portada + 9 detrás).
+const editorialGalleryMaxImages = 10;
 
 /// Las editoriales se guardan en forum_topics (para detalle + comentarios),
 /// pero no deben listarse como temas del foro: viven en Para ti.
@@ -36,5 +37,6 @@ String editorialViaLabel(ForumTopic topic) {
 
 bool editorialAllowsConversationSlide(ForumTopic topic) {
   // Imagen/texto sí; vídeo no debe rotar el último comentario.
-  return !topic.hasReadyEditorialVideo;
+  // Posts de X: sin comentarios, nada que rotar.
+  return !topic.hasReadyEditorialVideo && !topic.isFromX;
 }

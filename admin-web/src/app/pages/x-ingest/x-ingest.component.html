@@ -306,8 +306,42 @@
                     }
                   </div>
 
+                  @if (tweetVideo(draft); as video) {
+                    <div class="field video-field">
+                      <span class="field-head">
+                        {{ video.isGif ? 'GIF del post' : 'Vídeo del post' }}
+                        @if (duration(video.durationMs)) {
+                          <small>{{ duration(video.durationMs) }} · se reproduce desde X, no se sube</small>
+                        }
+                      </span>
+                      <div class="video-switch" role="group" aria-label="Vídeo o fotos">
+                        <button type="button" [class.on]="!!videoOf(draft)" (click)="setUseVideo(draft, true)">
+                          ▶ Publicar con vídeo
+                        </button>
+                        <button type="button" [class.on]="!videoOf(draft)" (click)="setUseVideo(draft, false)">
+                          Solo fotos
+                        </button>
+                      </div>
+                      @if (videoOf(draft)) {
+                        <video
+                          class="video-preview"
+                          [src]="video.url"
+                          [poster]="video.posterUrl || ''"
+                          controls
+                          playsinline
+                          preload="none"
+                        ></video>
+                      }
+                    </div>
+                  } @else if (videoMissingMp4(draft)) {
+                    <p class="hint video-hint">
+                      Este post trae vídeo, pero se importó antes de guardar vídeos: solo hay el fotograma.
+                      Si lo quieres con vídeo, descártalo y vuelve a traerlo.
+                    </p>
+                  }
+
                   <div class="field">
-                    <span class="field-head">Portada</span>
+                    <span class="field-head">{{ videoOf(draft) ? 'Portada del vídeo' : 'Portada' }}</span>
                     <div class="cover-picker">
                       @for (photo of photos(draft); track photo) {
                         <button
@@ -338,7 +372,7 @@
                         Sin portada
                       </button>
                     </div>
-                    @if (galleryCandidates(draft).length) {
+                    @if (galleryCandidates(draft).length && !videoOf(draft)) {
                       <span class="field-head gallery-head">
                         Más fotos del post
                         <small>{{ draft.galleryImageUrls.length }}/{{ maxGallery }} · se ven detrás de la portada</small>
@@ -373,17 +407,29 @@
 
                   <div class="para-ti-preview" aria-label="Vista previa en Para ti">
                     <p class="panel-label">Así se verá en Para ti</p>
-                    <article>
-                      @if (coverOf(draft)) {
+                    <article class="from-x">
+                      <header class="preview-source">
+                        <span class="preview-crest" aria-hidden="true">
+                          {{ draft.hermandadName.charAt(0) || '·' }}
+                          <span class="x-badge">𝕏</span>
+                        </span>
+                        <span>
+                          <strong>{{ draft.hermandadName }}</strong>
+                          <small>&#64;{{ draft.handle }} · vía X</small>
+                        </span>
+                      </header>
+                      @if (coverOf(draft) || videoOf(draft)?.posterUrl) {
                         <div class="preview-cover">
-                          <img [src]="coverOf(draft)" alt="" />
-                          @if (draft.galleryImageUrls.length) {
+                          <img [src]="coverOf(draft) || videoOf(draft)?.posterUrl" alt="" />
+                          @if (videoOf(draft)) {
+                            <span class="play-badge" aria-hidden="true">▶</span>
+                          } @else if (draft.galleryImageUrls.length) {
                             <span class="stack-badge">+{{ draft.galleryImageUrls.length }} foto{{ draft.galleryImageUrls.length === 1 ? '' : 's' }}</span>
                           }
                         </div>
                       }
                       <div>
-                        <small>CÍRCULO COFRADE · PARA TI</small>
+                        <small>DESDE X · PARA TI</small>
                         <h4>{{ draft.title || 'Sin título' }}</h4>
                         @for (p of previewParagraphs(draft.body); track $index) {
                           <p>{{ p }}</p>

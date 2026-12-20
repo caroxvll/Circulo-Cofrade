@@ -1,0 +1,216 @@
+<section class="queue-page app-version-page">
+  <header>
+    <div>
+      <p class="eyebrow">Plataforma · solo admin</p>
+      <h1>Versión de la app</h1>
+      <p class="lead">
+        Avisa a quien tenga la app antigua de que actualice. La app lo comprueba al abrirse y al
+        volver a ella. Solo iPhone y Android: la web siempre va al día.
+      </p>
+    </div>
+    <button type="button" class="btn btn-ghost" (click)="load()" [disabled]="loading()">
+      {{ loading() ? 'Cargando…' : 'Actualizar' }}
+    </button>
+  </header>
+
+  @if (error()) {
+    <div class="error-box">{{ error() }}</div>
+  }
+  @if (notice()) {
+    <div class="notice">{{ notice() }}</div>
+  }
+
+  @if (saved(); as s) {
+    <!-- Estado actual -->
+    <div class="status" [attr.data-status]="status()">
+      @switch (status()) {
+        @case ('none') {
+          <strong>Ahora mismo: sin aviso</strong>
+          <span>Nadie ve ningún mensaje de actualización.</span>
+        }
+        @case ('optional') {
+          <strong>Ahora mismo: aviso suave</strong>
+          <span>Quien tenga una versión anterior a <b>{{ s.latest }}</b> ve «Nueva versión disponible».</span>
+        }
+        @case ('required') {
+          <strong>Ahora mismo: actualización obligatoria</strong>
+          <span>Quien tenga una versión anterior a <b>{{ s.min }}</b> no puede usar la app hasta actualizar.</span>
+        }
+      }
+    </div>
+
+    @if (minAboveLatest()) {
+      <p class="warn">
+        La versión mínima ({{ s.min }}) es mayor que la última anunciada ({{ s.latest }}). Pon en
+        «Última versión» la misma o una más nueva.
+      </p>
+    }
+
+    <div class="cards">
+      <!-- Aviso suave -->
+      <article class="card">
+        <div class="card-head">
+          <span class="tag soft">Aviso suave</span>
+          <h2>Última versión</h2>
+        </div>
+        <p class="explain">
+          A quien tenga una versión <b>anterior</b> le sale abajo una tarjeta «Nueva versión
+          disponible · Actualizar» que puede cerrar. Sale una vez por cada versión nueva.
+        </p>
+        <div class="row">
+          <input
+            [ngModel]="latest()"
+            (ngModelChange)="latest.set($event)"
+            placeholder="p. ej. 1.0.2"
+            inputmode="decimal"
+            [class.invalid]="!latestValid()"
+          />
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="!latestValid() || !dirty(keys.latest) || saving() !== null"
+            (click)="save(keys.latest)"
+          >
+            {{ saving() === keys.latest ? 'Guardando…' : 'Guardar' }}
+          </button>
+          @if (s.latest) {
+            <button type="button" class="btn btn-ghost" [disabled]="saving() !== null" (click)="clear(keys.latest)">
+              Quitar aviso
+            </button>
+          }
+        </div>
+        @if (!latestValid()) {
+          <small class="field-error">Escríbela así: 1.0.2 (o 1.0.2+48).</small>
+        }
+        @if (updatedAt(keys.latest); as at) {
+          <small class="meta">Último cambio: {{ at | date: 'd MMM y, HH:mm' }}</small>
+        }
+        <div class="mock mock-soft" aria-hidden="true">
+          <span class="mock-icon">⟳</span>
+          <span><b>Nueva versión disponible</b><br /><small>Con mejoras y novedades.</small></span>
+          <em>Actualizar</em><i>✕</i>
+        </div>
+      </article>
+
+      <!-- Obligatoria -->
+      <article class="card danger">
+        <div class="card-head">
+          <span class="tag hard">Obligatoria</span>
+          <h2>Versión mínima</h2>
+        </div>
+        <p class="explain">
+          A quien tenga una versión <b>anterior</b> le sale una pantalla completa «Hay una versión
+          nueva · Actualizar ahora» y <b>no puede usar la app</b> hasta actualizar. Úsala solo si
+          una versión antigua da problemas de verdad.
+        </p>
+        <div class="row">
+          <input
+            [ngModel]="min()"
+            (ngModelChange)="min.set($event)"
+            placeholder="vacío = no se bloquea a nadie"
+            inputmode="decimal"
+            [class.invalid]="!minValid()"
+          />
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="!minValid() || !dirty(keys.min) || saving() !== null"
+            (click)="save(keys.min)"
+          >
+            {{ saving() === keys.min ? 'Guardando…' : 'Guardar' }}
+          </button>
+          @if (s.min) {
+            <button type="button" class="btn btn-ghost" [disabled]="saving() !== null" (click)="clear(keys.min)">
+              Quitar bloqueo
+            </button>
+          }
+        </div>
+        @if (!minValid()) {
+          <small class="field-error">Escríbela así: 1.0.2 (o 1.0.2+48).</small>
+        }
+        @if (updatedAt(keys.min); as at) {
+          <small class="meta">Último cambio: {{ at | date: 'd MMM y, HH:mm' }}</small>
+        }
+        <div class="mock mock-hard" aria-hidden="true">
+          <b>Hay una versión nueva</b>
+          <small>Para seguir usando Círculo Cofrade necesitas actualizar la app.</small>
+          <em>Actualizar ahora</em>
+        </div>
+      </article>
+    </div>
+
+    <!-- Tiendas -->
+    <article class="card stores">
+      <div class="card-head">
+        <h2>Enlaces de las tiendas</h2>
+      </div>
+      <p class="explain">A dónde lleva el botón «Actualizar».</p>
+
+      <label class="store">
+        <span>App Store (iPhone)</span>
+        <div class="row">
+          <input
+            [ngModel]="iosUrl()"
+            (ngModelChange)="iosUrl.set($event)"
+            placeholder="https://apps.apple.com/es/app/id…"
+          />
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="!dirty(keys.iosUrl) || saving() !== null"
+            (click)="save(keys.iosUrl)"
+          >
+            {{ saving() === keys.iosUrl ? 'Guardando…' : 'Guardar' }}
+          </button>
+          @if (s.iosUrl) {
+            <a class="btn btn-ghost" [href]="s.iosUrl" target="_blank" rel="noreferrer">Probar</a>
+          }
+        </div>
+        @if (!s.iosUrl) {
+          <small class="hint">
+            Sin enlace, el botón busca «Círculo Cofrade» en la App Store. Lo encuentras en App
+            Store Connect → tu app → Información de la app → «Ver en App Store».
+          </small>
+        }
+      </label>
+
+      <label class="store">
+        <span>Google Play (Android)</span>
+        <div class="row">
+          <input
+            [ngModel]="androidUrl()"
+            (ngModelChange)="androidUrl.set($event)"
+            placeholder="https://play.google.com/store/apps/details?id=com.cofradeo.cofradeo"
+          />
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="!dirty(keys.androidUrl) || saving() !== null"
+            (click)="save(keys.androidUrl)"
+          >
+            {{ saving() === keys.androidUrl ? 'Guardando…' : 'Guardar' }}
+          </button>
+          @if (s.androidUrl) {
+            <a class="btn btn-ghost" [href]="s.androidUrl" target="_blank" rel="noreferrer">Probar</a>
+          }
+        </div>
+      </label>
+    </article>
+
+    <div class="howto">
+      <strong>Cómo se usa</strong>
+      <ol>
+        <li>Publica la versión nueva en la App Store y en Google Play y espera a que esté aprobada.</li>
+        <li>Escribe su número en «Última versión» (el de <code>pubspec.yaml</code>, p. ej. <code>1.0.2</code>) y pulsa Guardar.</li>
+        <li>Solo si la versión antigua falla de verdad, pon también la «Versión mínima».</li>
+        <li>Para quitar los avisos, pulsa «Quitar aviso» / «Quitar bloqueo».</li>
+      </ol>
+      <small>
+        Solo lo ven las apps a partir de la versión que incluye este aviso. Si no hay internet o hay
+        un error, la app nunca se bloquea.
+      </small>
+    </div>
+  } @else if (loading()) {
+    <div class="notice">Cargando…</div>
+  }
+</section>
