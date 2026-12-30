@@ -14,7 +14,7 @@ class TrendsRepository {
   Future<List<SearchTrend>> fetchTrends({int limit = 8}) async {
     if (_client == null) return mockSearchTrends;
 
-    final rows = await _client!.rpc(
+    final rows = await _client.rpc(
       'fetch_trending_hashtags',
       params: {'p_limit': limit},
     );

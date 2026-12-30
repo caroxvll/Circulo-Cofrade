@@ -19,6 +19,7 @@ import '../permissions/permissions_provider.dart';
 import '../profile/profile_provider.dart';
 import '../quiz/quiz_provider.dart';
 import '../semana_santa/semana_santa_provider.dart';
+import '../semana_santa/semana_santa_season.dart';
 
 /// Buscar es la rama 5 del shell (sin ítem en bottom nav).
 const searchShellBranchIndex = 5;
@@ -94,6 +95,9 @@ class _CofradeoShellState extends ConsumerState<CofradeoShell> {
 
     final showCalendarDot = ref.watch(calendarHasEventTodayProvider);
     final showNotificationsDot = ref.watch(hasUnreadNotificationsProvider);
+    final semanaSantaLive = ref.watch(
+      semanaSantaSeasonProvider.select((s) => s.active && s.live),
+    );
     final profile = ref.watch(currentUserProfileProvider).asData?.value;
     final ownsBoard =
         ref.watch(hermandadTopicIdsProvider).asData?.value.isNotEmpty ??
@@ -134,6 +138,7 @@ class _CofradeoShellState extends ConsumerState<CofradeoShell> {
             onTap: (index) => _onTap(context, index),
             showCalendarDot: showCalendarDot,
             showNotificationsDot: showNotificationsDot,
+            showCommunityLiveDot: semanaSantaLive,
             communityLabel: hermandadHome ? 'Tu hermandad' : 'Comunidad',
             communityIcon: hermandadHome
                 ? Icons.church_outlined

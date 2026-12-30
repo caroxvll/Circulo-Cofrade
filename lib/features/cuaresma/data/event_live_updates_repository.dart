@@ -130,7 +130,7 @@ class EventLiveUpdatesRepository {
       );
     }
 
-    final lastRows = await _client!
+    final lastRows = await _client
         .from('event_live_updates')
         .select('created_at')
         .eq('calendar_event_id', eventId)
@@ -147,7 +147,7 @@ class EventLiveUpdatesRepository {
     }
 
     final handleForDb = _normalizeHandle(authorHandle)?.replaceFirst('@', '');
-    final row = await _client!
+    final row = await _client
         .from('event_live_updates')
         .insert({
           'calendar_event_id': eventId,
@@ -156,8 +156,8 @@ class EventLiveUpdatesRepository {
           'place_label': placeLabel?.trim() ?? '',
           if (handleForDb != null && handleForDb.isNotEmpty)
             'author_handle': handleForDb,
-          if (latitude != null) 'latitude': latitude,
-          if (longitude != null) 'longitude': longitude,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
         })
         .select('*, profiles!user_id(handle, avatar_url)')
         .single();

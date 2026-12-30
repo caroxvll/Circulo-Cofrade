@@ -8,7 +8,6 @@ import '../../../shared/models/forum.dart';
 import '../../forums/forums_provider.dart';
 import '../../forums/widgets/forum_post_image.dart';
 import '../../moderation/moderation_provider.dart';
-import '../../permissions/permissions_provider.dart';
 import '../../profile/profile_provider.dart';
 import '../admin_provider.dart';
 import '../data/admin_repository.dart';

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_bootstrap.dart';
+import '../../calendar/utils/holy_week_countdown.dart';
 
 class SsLiturgicalDay {
   const SsLiturgicalDay({
@@ -131,5 +134,19 @@ final ssLiveMasterEnabledProvider = FutureProvider.autoDispose<bool>((ref) {
 
 final ssLiveGateProvider = FutureProvider.autoDispose<SsLiveGateState>((ref) {
   ref.keepAlive();
+  // Las jornadas abren y cierran por hora (sin evento realtime): durante la
+  // Semana Santa se vuelve a mirar cada 5 min. El resto del año, no.
+  if (_nearHolyWeek(DateTime.now())) {
+    final timer = Timer(const Duration(minutes: 5), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
   return ref.watch(ssLiveGateRepositoryProvider).fetchGate();
 });
+
+/// Del jueves antes del Viernes de Dolores al lunes de Pascua.
+bool _nearHolyWeek(DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final easter = easterSunday(today.year);
+  return !today.isBefore(addCalendarDays(easter, -10)) &&
+      !today.isAfter(addCalendarDays(easter, 1));
+}

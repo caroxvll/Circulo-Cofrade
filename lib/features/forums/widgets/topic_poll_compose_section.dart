@@ -26,7 +26,8 @@ class TopicPollComposeSection extends StatelessWidget {
   final ValueChanged<int> onRemoveOption;
 
   static const minOptions = 2;
-  static const maxOptions = 6;
+  /// Igual que create_topic_poll / update_topic_poll en SQL.
+  static const maxOptions = 12;
 
   /// Valida y devuelve el borrador, o un mensaje de error.
   static ({TopicPollDraft? draft, String? error}) validate({
@@ -49,7 +50,7 @@ class TopicPollComposeSection extends StatelessWidget {
       return (draft: null, error: 'La encuesta necesita al menos 2 opciones.');
     }
     if (cleaned.length > maxOptions) {
-      return (draft: null, error: 'Máximo 6 opciones en la encuesta.');
+      return (draft: null, error: 'Máximo $maxOptions opciones en la encuesta.');
     }
     for (final o in cleaned) {
       if (o.length > 80) {
@@ -75,7 +76,7 @@ class TopicPollComposeSection extends StatelessWidget {
                 .copyWith(fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
-            'Opcional · solo tú puedes crearla al publicar el tema',
+            'Opcional · hasta $maxOptions opciones. Podrás editarla después.',
             style: AppTypography.bodyMedium(color: AppColors.textMuted)
                 .copyWith(fontSize: 12.5, height: 1.25),
           ),

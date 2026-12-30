@@ -87,52 +87,58 @@ class CuaresmaHubScreen extends ConsumerWidget {
             ),
             centerTitle: true,
           ),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CuaresmaHubHeroStack(
-                imageSource: topicCoverImageSource(topic),
-                agendaLabel: cuaresmaHubAgendaLabel(
-                  agenda,
-                  liveCount: groups.live.length,
-                ),
-                agendaLive: groups.live.isNotEmpty,
-                topicsCount: topicsCount,
-                onNewTopic: () => openCuaresmaTopicCompose(
-                  context,
-                  ref,
-                  forumId: forumId,
-                ),
+          // La cabecera se desplaza con el contenido: antes era fija y se comía
+          // media pantalla (la agenda parecía meterse por debajo).
+          body: RefreshIndicator(
+            color: AppColors.burgundy,
+            onRefresh: () async {
+              ref.invalidate(forumTopicProvider(topicKey));
+              ref.invalidate(todayCuaresmaAgendaProvider);
+              ref.invalidate(upcomingCuaresmaAgendaProvider);
+              ref.invalidate(todayEnsayosProvider);
+              ref.invalidate(forumTopicsProvider(forumId));
+            },
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SponsoredPlacementSlot(
-                  placement: AdPlacement.featuredTopic,
-                  topicId: topicId,
-                  style: SponsoredAdCardStyle.banner,
-                  compact: true,
-                  sectionLabel: 'Publicidad',
+              slivers: [
+                SliverToBoxAdapter(
+                  child: CuaresmaHubHeroStack(
+                    imageSource: topicCoverImageSource(topic),
+                    agendaLabel: cuaresmaHubAgendaLabel(
+                      agenda,
+                      liveCount: groups.live.length,
+                    ),
+                    agendaLive: groups.live.isNotEmpty,
+                    topicsCount: topicsCount,
+                    onNewTopic: () => openCuaresmaTopicCompose(
+                      context,
+                      ref,
+                      forumId: forumId,
+                    ),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: RefreshIndicator(
-                  color: AppColors.burgundy,
-                  onRefresh: () async {
-                    ref.invalidate(forumTopicProvider(topicKey));
-                    ref.invalidate(todayCuaresmaAgendaProvider);
-                    ref.invalidate(todayEnsayosProvider);
-                    ref.invalidate(forumTopicsProvider(forumId));
-                  },
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SponsoredPlacementSlot(
+                      placement: AdPlacement.featuredTopic,
+                      topicId: topicId,
+                      style: SponsoredAdCardStyle.banner,
+                      compact: true,
+                      sectionLabel: 'Publicidad',
                     ),
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      12,
-                      16,
-                      cofradeoBottomScrollPadding(context) + 20,
-                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    12,
+                    16,
+                    cofradeoBottomScrollPadding(context) + 20,
+                  ),
+                  sliver: SliverList.list(
                     children: [
                       CuaresmaHubLiveSection(
                         forumId: forumId,
@@ -144,8 +150,8 @@ class CuaresmaHubScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

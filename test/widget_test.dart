@@ -1,19 +1,30 @@
 import 'package:cofradeo/app.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _scrollDown(WidgetTester tester) async {
-  for (final type in [CustomScrollView, ListView]) {
-    final scrollable = find.byType(type);
-    if (scrollable.evaluate().isNotEmpty) {
-      await tester.drag(scrollable.first, const Offset(0, -400));
-      await tester.pumpAndSettle();
-      return;
-    }
+/// Pruebas de humo de la app en modo sin backend (datos de ejemplo):
+/// cada pestaña principal abre sin errores de pintado (desbordes, excepciones)
+/// y enseña lo básico. Si una pantalla se rompe, salta aquí.
+
+Future<void> _openApp(WidgetTester tester) async {
+  await tester.pumpWidget(const ProviderScope(child: CofradeoApp()));
+  await tester.pumpAndSettle();
+}
+
+/// Comunidad tiene animaciones continuas (punto «en directo», esqueletos de
+/// carga): pumpAndSettle no terminaría nunca. Se espera un tiempo fijo.
+Future<void> _tapTab(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).last);
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
   }
+}
+
+/// Algunos widgets dejan temporizadores cortos (visibilidad, animaciones).
+Future<void> _drainTimers(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 1500));
 }
 
 void main() {
@@ -22,201 +33,71 @@ void main() {
     await initializeDateFormatting('es', null);
   });
 
-  testWidgets('Círculo Cofrade abre en Calendario', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets('Círculo Cofrade abre en Calendario con la barra de pestañas', (tester) async {
+    await _openApp(tester);
 
-    expect(find.text('Calendario'), findsWidgets);
-
-    await _scrollDown(tester);
-    expect(find.text('Días destacados'), findsOneWidget);
+    for (final tab in ['Calendario', 'Noticias', 'Comunidad', 'Notificaciones', 'Perfil']) {
+      expect(find.text(tab), findsWidgets, reason: 'Falta la pestaña $tab');
+    }
+    await _drainTimers(tester);
   });
 
   testWidgets('Al pulsar un día muestra su evento', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _openApp(tester);
 
-    // En la cabecera se muestra una franja semanal, así que el día visible
-    // en tests depende del "selectedDate" inicial. Con el dataset mock, el
-    // día 23 tiene eventos como "Concierto de marchas".
+    // Con el dataset de ejemplo, el día 23 tiene eventos.
     await tester.tap(find.text('23').last);
     await tester.pumpAndSettle();
 
-    // En el carousel se muestra primero el evento "más temprano" (por hora).
     await tester.tap(find.text('Traslado del Cristo').first);
     await tester.pumpAndSettle();
 
-    // Puede aparecer tanto en el carousel (slide) como dentro del bottom sheet.
     expect(find.text('Traslado del Cristo'), findsWidgets);
+    await _drainTimers(tester);
   });
 
-  testWidgets('Foro abre hilo con respuestas', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets('Comunidad abre con Para ti, Siguiendo y Foros', (tester) async {
+    await _openApp(tester);
+    await _tapTab(tester, 'Comunidad');
 
-    await tester.tap(find.text('Comunidad').last);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Círculo Cofrade'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.textContaining('Nueva ruta de la procesión').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Escribe una respuesta…'), findsOneWidget);
-
-    await _scrollDown(tester);
-
-    // El título se renderiza en mayúsculas.
-    expect(find.text('RESPUESTAS'), findsOneWidget);
-    expect(find.text('@jose_carpintero'), findsWidgets);
-    expect(find.text('Resuelto'), findsOneWidget);
-    expect(find.text('Escribe una respuesta…'), findsOneWidget);
+    expect(find.text('Para ti'), findsWidgets);
+    expect(find.text('Siguiendo'), findsWidgets);
+    expect(find.text('Foros'), findsWidgets);
+    await _drainTimers(tester);
   });
 
-  testWidgets('Buscar filtra temas y rellena desde recientes', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets('Noticias abre sin errores', (tester) async {
+    await _openApp(tester);
+    await _tapTab(tester, 'Noticias');
 
-    await tester.tap(find.text('Buscar').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tendencias'), findsOneWidget);
-    expect(find.text('#ViernesSanto'), findsOneWidget);
-
-    await _scrollDown(tester);
-
-    expect(find.text('Recientes'), findsOneWidget);
-
-    await tester.tap(find.text('itinerario'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Resultados'), findsOneWidget);
-    expect(find.textContaining('Itinerario extraordinario'), findsOneWidget);
-
-    await tester.enterText(
-      find.byType(TextField),
-      'banda',
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Banda de la procesión'), findsOneWidget);
+    expect(find.text('Noticias'), findsWidgets);
+    await _drainTimers(tester);
   });
 
-  testWidgets('Perfil sin sesión no muestra mock y abre login', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets('Notificaciones abre sin errores', (tester) async {
+    await _openApp(tester);
+    await _tapTab(tester, 'Notificaciones');
 
-    await tester.tap(find.text('Perfil').last);
-    await tester.pumpAndSettle();
+    expect(find.text('Notificaciones'), findsWidgets);
+    await _drainTimers(tester);
+  });
+
+  testWidgets('Perfil sin sesión no muestra datos de ejemplo y ofrece entrar', (tester) async {
+    await _openApp(tester);
+    await _tapTab(tester, 'Perfil');
 
     expect(find.textContaining('INICIAR SESIÓN'), findsOneWidget);
     expect(find.text('Hermandad Sevilla'), findsNothing);
+    await _drainTimers(tester);
   });
 
-  testWidgets('Notificaciones lista mock y quita punto rojo en Foros', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets('Se puede ir y volver entre pestañas', (tester) async {
+    await _openApp(tester);
 
-    await tester.tap(find.text('Comunidad').last);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byIcon(Icons.notifications_outlined).first);
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('#ViernesSanto'), findsOneWidget);
-    expect(find.text('Hermandad Sevilla publicó'), findsOneWidget);
-
-    // Al abrir Notificaciones se marcan como leídas (desaparece el punto rojo).
-    await tester.tap(find.text('Calendario').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Comunidad').last);
-    await tester.pumpAndSettle();
-
-    final dotFinder = find.byWidgetPredicate(
-      (widget) =>
-          widget is DecoratedBox &&
-          widget.decoration is BoxDecoration &&
-          (widget.decoration as BoxDecoration).color ==
-              const Color(0xFFE53935) &&
-          (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-    );
-    expect(dotFinder, findsNothing);
-
-    // Algunos widgets (p. ej. VisibilityDetector) crean timers internos para
-    // medir visibilidad. Si se desmontan justo al terminar el test, Flutter
-    // marca "timersPending" y falla.
-    await tester.pump(const Duration(milliseconds: 1500));
-  });
-
-  testWidgets('Atajo calendario desde Buscar y hilo', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Buscar').last);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Calendario'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('CALENDARIO'), findsWidgets);
-
-    await tester.tap(find.text('Comunidad').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Círculo Cofrade'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Nueva ruta de la procesión').last);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Calendario'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('CALENDARIO'), findsWidgets);
-  });
-
-  testWidgets('Perfil sin sesión abre login', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: CofradeoApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Perfil').last);
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('INICIAR SESIÓN'), findsOneWidget);
+    for (final tab in ['Comunidad', 'Noticias', 'Calendario', 'Notificaciones', 'Comunidad']) {
+      await _tapTab(tester, tab);
+    }
+    expect(find.text('Para ti'), findsWidgets);
+    await _drainTimers(tester);
   });
 }

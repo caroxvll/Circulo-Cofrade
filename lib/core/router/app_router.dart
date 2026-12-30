@@ -30,6 +30,7 @@ import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/reset_password_screen.dart';
 import '../../features/auth/verify_email_screen.dart';
 import '../../features/profile/complete_profile_screen.dart';
+import '../../features/profile/linked_accounts_screen.dart';
 import '../../features/profile/profile_onboarding.dart';
 import '../../features/profile/profile_provider.dart';
 import '../../features/profile/edit_profile_screen.dart';
@@ -537,6 +538,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     pageBuilder: (context, state) => cofradeoFadePage(
                       state: state,
                       child: const BlockedAccountsScreen(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'cuentas-vinculadas',
+                    pageBuilder: (context, state) => cofradeoFadePage(
+                      state: state,
+                      child: const LinkedAccountsScreen(),
                     ),
                   ),
                   GoRoute(

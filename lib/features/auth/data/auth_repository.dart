@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart' show launchUrl;
 
 import '../../../core/supabase/supabase_bootstrap.dart';
 
@@ -64,8 +65,8 @@ class AuthRepository {
     // Tras confirmar el enlace, el JWT inicial puede no traer email_confirmed_at.
     await syncAuthUser();
     return AuthResponse(
-      user: _client!.auth.currentUser,
-      session: _client!.auth.currentSession,
+      user: _client.auth.currentUser,
+      session: _client.auth.currentSession,
     );
   }
 
@@ -123,7 +124,7 @@ class AuthRepository {
       throw AuthException('No se pudo continuar con Google.');
     }
 
-    await _client!.auth.getSessionFromUrl(Uri.parse(callback));
+    await _client.auth.getSessionFromUrl(Uri.parse(callback));
   }
 
   /// Hoja nativa de Apple. La sesión queda en la app, sin pasar por el navegador.
@@ -159,7 +160,7 @@ class AuthRepository {
       throw const AuthException('Apple no devolvió la sesión.');
     }
 
-    await _client!.auth.signInWithIdToken(
+    await _client.auth.signInWithIdToken(
       provider: OAuthProvider.apple,
       idToken: idToken,
       nonce: rawNonce,
@@ -171,10 +172,39 @@ class AuthRepository {
     if (fullName.length >= 2) {
       final display = fullName.length > 40 ? fullName.substring(0, 40) : fullName;
       try {
-        await _client!.auth.updateUser(
+        await _client.auth.updateUser(
           UserAttributes(data: {'display_name': display}),
         );
       } catch (_) {}
+      // El perfil se crea antes de que Apple nos dé el nombre: si quedó
+      // genérico («Cofrade» o el código del email oculto), lo ponemos ya.
+      await _applyAppleNameToProfile(display);
+    }
+  }
+
+  /// Apple solo da el nombre la primera vez. Se guarda en el perfil si el
+  /// nombre visible sigue siendo el de relleno.
+  Future<void> _applyAppleNameToProfile(String display) async {
+    final user = _client?.auth.currentUser;
+    if (user == null) return;
+    try {
+      final row = await _client!
+          .from('profiles')
+          .select('display_name')
+          .eq('id', user.id)
+          .maybeSingle();
+      final current = (row?['display_name'] as String? ?? '').trim();
+      final emailLocal = user.email?.split('@').first.toLowerCase() ?? '';
+      final placeholder = current.isEmpty ||
+          current.toLowerCase() == 'cofrade' ||
+          current.toLowerCase() == emailLocal;
+      if (!placeholder) return;
+      await _client
+          .from('profiles')
+          .update({'display_name': display})
+          .eq('id', user.id);
+    } catch (_) {
+      // No bloquea el login: lo pedirá «Completa tu perfil».
     }
   }
 
@@ -271,8 +301,8 @@ class AuthRepository {
     await _client!.auth.refreshSession();
     await syncAuthUser();
     return AuthResponse(
-      user: _client!.auth.currentUser,
-      session: _client!.auth.currentSession,
+      user: _client.auth.currentUser,
+      session: _client.auth.currentSession,
     );
   }
 
@@ -348,6 +378,108 @@ class AuthRepository {
   void _ensureAvailable() {
     if (_client == null) throw const AuthUnavailableException();
   }
+
+  // ── Cuentas vinculadas (email · Google · Apple en una sola cuenta) ─────────
+  // Requiere en Supabase: Authentication → Sign In / Providers →
+  // «Allow manual linking» activado.
+
+  /// Formas de entrar de la cuenta actual (email, google, apple…).
+  Future<List<UserIdentity>> linkedIdentities() async {
+    _ensureAvailable();
+    return _client!.auth.getUserIdentities();
+  }
+
+  /// Une la cuenta de Google a esta cuenta (desde aquí se podrá entrar con ella).
+  Future<void> linkGoogle() async {
+    _ensureAvailable();
+    const accountPicker = {'prompt': 'select_account'};
+    final res = await _client!.auth.getLinkIdentityUrl(
+      OAuthProvider.google,
+      redirectTo: _oauthRedirectUrl,
+      queryParams: accountPicker,
+    );
+    if (kIsWeb || !_usesSystemAuthSession) {
+      // En la web vuelve a la app con ?code= y Supabase completa la sesión.
+      await launchUrl(Uri.parse(res.url), webOnlyWindowName: '_self');
+      return;
+    }
+    final String callback;
+    try {
+      callback = await FlutterWebAuth2.authenticate(
+        url: res.url,
+        callbackUrlScheme: 'cofradeo',
+      );
+    } on PlatformException catch (error) {
+      if (_isAuthSessionCancelled(error)) throw const GoogleSignInCancelled();
+      throw const AuthException('No se pudo vincular Google.');
+    }
+    await _client.auth.getSessionFromUrl(Uri.parse(callback));
+  }
+
+  /// Une el Apple ID a esta cuenta (solo iPhone, hoja nativa).
+  Future<void> linkApple() async {
+    _ensureAvailable();
+    final apple = await _appleCredential();
+    await _client!.auth.linkIdentityWithIdToken(
+      provider: OAuthProvider.apple,
+      idToken: apple.idToken,
+      nonce: apple.rawNonce,
+    );
+  }
+
+  /// Quita una forma de entrar. Supabase no deja quitar la última.
+  Future<void> unlinkIdentity(UserIdentity identity) async {
+    _ensureAvailable();
+    await _client!.auth.unlinkIdentity(identity);
+    await _client.auth.refreshSession();
+  }
+
+  Future<({String idToken, String rawNonce})> _appleCredential() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      throw const AuthUnavailableException(
+        'Apple solo se puede vincular desde el iPhone.',
+      );
+    }
+    final rawNonce = _client!.auth.generateRawNonce();
+    final hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
+    final AuthorizationCredentialAppleID credential;
+    try {
+      credential = await SignInWithApple.getAppleIDCredential(
+        scopes: const [AppleIDAuthorizationScopes.email],
+        nonce: hashedNonce,
+      );
+    } on SignInWithAppleAuthorizationException catch (error) {
+      if (error.code == AuthorizationErrorCode.canceled) {
+        throw const AppleSignInCancelled();
+      }
+      throw const AuthException('No se pudo continuar con Apple.');
+    }
+    final idToken = credential.identityToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const AuthException('Apple no devolvió la sesión.');
+    }
+    return (idToken: idToken, rawNonce: rawNonce);
+  }
+}
+
+/// Mensaje claro para los errores al vincular cuentas.
+String friendlyLinkErrorMessage(Object error) {
+  final text = error is AuthException
+      ? '${error.code ?? ''} ${error.message}'.toLowerCase()
+      : error.toString().toLowerCase();
+  if (text.contains('manual_linking_disabled') || text.contains('manual linking')) {
+    return 'Vincular cuentas aún no está activado. Inténtalo más adelante.';
+  }
+  if (text.contains('identity_already_exists') ||
+      text.contains('already linked') ||
+      text.contains('already exists')) {
+    return 'Esa cuenta ya está unida a otro perfil de Círculo Cofrade. '
+        'Entra con ella y bórralo, o escríbenos para unirlos.';
+  }
+  if (text.contains('single_identity_not_deletable') || text.contains('only identity')) {
+    return 'No puedes quitar tu única forma de entrar.';
+  }
+  return 'No se pudo completar. Inténtalo de nuevo.';
 }
 
 AuthRepository createAuthRepository() {

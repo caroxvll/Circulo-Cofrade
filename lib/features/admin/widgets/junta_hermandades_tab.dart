@@ -10,7 +10,8 @@ import '../../calendar/calendar_provider.dart';
 import '../../profile/hermandad_following_provider.dart';
 import '../admin_provider.dart';
 import '../junta_ui.dart';
-import 'junta_handle_search_field.dart';
+import 'junta_handle_search_field.dart';
+import '../../../core/errors/report_error.dart';
 
 class JuntaHermandadesTab extends ConsumerStatefulWidget {
   const JuntaHermandadesTab({super.key});
@@ -141,7 +142,8 @@ class _JuntaHermandadesTabState extends ConsumerState<JuntaHermandadesTab> {
         _linkTopicId = null;
       });
       _snack('$assignedHandle asignado al tablón');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'junta_hermandades_tab');
       _snack('No se pudo asignar. La cuenta debe estar verificada.');
     } finally {
       if (mounted) setState(() => _assigning = false);
@@ -156,7 +158,8 @@ class _JuntaHermandadesTabState extends ConsumerState<JuntaHermandadesTab> {
           );
       ref.invalidate(hermandadAssignmentsProvider);
       ref.invalidate(hermandadTopicIdsProvider);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'junta_hermandades_tab');
       _snack('No se pudo quitar la asignación');
     }
   }
@@ -229,7 +232,8 @@ class _JuntaHermandadesTabState extends ConsumerState<JuntaHermandadesTab> {
             enabled ? 'on' : 'off',
           );
       ref.invalidate(calendarShowBoardLinkProvider);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'junta_hermandades_tab');
       _snack('No se pudo guardar. Revisa que app_config exista.');
     } finally {
       if (mounted) setState(() => _savingBoardLink = false);
@@ -244,7 +248,8 @@ class _JuntaHermandadesTabState extends ConsumerState<JuntaHermandadesTab> {
             enabled ? 'on' : 'off',
           );
       ref.invalidate(hermandadFollowingEnabledProvider);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'junta_hermandades_tab');
       _snack('No se pudo guardar. Revisa que app_config exista.');
     } finally {
       if (mounted) setState(() => _savingFollowing = false);

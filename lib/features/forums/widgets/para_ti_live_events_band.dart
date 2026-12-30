@@ -12,6 +12,7 @@ import '../../../shared/models/calendar_event.dart';
 import '../../calendar/utils/calendar_event_utils.dart';
 import '../../cuaresma/cuaresma_ensayos_provider.dart';
 import '../../cuaresma/utils/cuaresma_topic.dart';
+import '../../semana_santa/data/ss_live_gate_repository.dart';
 
 const _circuloForumId = 'foro-cofradiero';
 
@@ -22,9 +23,16 @@ class ParaTiLiveEventsBand extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = watchMinuteClock(ref);
-    final events =
-        ref.watch(todayParaTiLiveEventsProvider).asData?.value ??
-        const <CalendarEvent>[];
+    // En Semana Santa las procesiones ya tienen su directo (radar): no se
+    // repiten aquí mientras ese directo está abierto.
+    final gate = ref.watch(ssLiveGateProvider).asData?.value;
+    final ssLiveOpen = gate != null && gate.isOpen && gate.settingsLoaded;
+    final events = [
+      for (final event
+          in ref.watch(todayParaTiLiveEventsProvider).asData?.value ??
+              const <CalendarEvent>[])
+        if (!(ssLiveOpen && event.type == EventType.procesion)) event,
+    ];
     if (events.isEmpty) return const SizedBox.shrink();
 
     final anyLive = events.any((event) => _isLive(event, now: now));

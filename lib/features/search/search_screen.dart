@@ -118,11 +118,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           .read(hashtagFollowControllerProvider)
           .toggle(hashtag: trend.hashtag, currentlyFollowing: isFollowing);
     } on FollowRequiresAuthException {
-      if (context.mounted) {
+      if (mounted) {
         await context.push('/login?redirect=${Uri.encodeComponent('/buscar')}');
       }
     } on FollowsUnavailableException {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No se pudo guardar el seguimiento.')),
         );

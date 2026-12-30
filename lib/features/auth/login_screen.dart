@@ -14,7 +14,8 @@ import 'auth_provider.dart';
 import 'auth_navigation.dart';
 import 'auth_error_messages.dart';
 import 'data/auth_repository.dart';
-import 'pending_auth_redirect.dart';
+import 'pending_auth_redirect.dart';
+import '../../core/errors/report_error.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.redirect});
@@ -62,7 +63,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() => _error = message);
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'login_screen');
       setState(() => _error = 'No se pudo iniciar sesión. Inténtalo de nuevo.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -90,7 +92,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() => _error = friendlyAuthErrorMessage(e));
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'login_screen');
       setState(() => _error = 'No se pudo abrir Google. Inténtalo de nuevo.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -120,7 +123,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() => _error = friendlyAuthErrorMessage(e));
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'login_screen');
       setState(() => _error = 'No se pudo continuar con Apple.');
     } finally {
       if (mounted) setState(() => _loading = false);

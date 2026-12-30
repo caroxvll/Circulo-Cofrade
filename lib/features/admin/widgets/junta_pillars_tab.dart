@@ -582,7 +582,7 @@ class _PinnedForumGroup extends ConsumerWidget {
                 if (forumId == 'foro-cofradiero') ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String?>(
-                    value: seasonKey,
+                    initialValue: seasonKey,
                     decoration: const InputDecoration(
                       labelText: 'Temporada (opcional)',
                     ),
@@ -608,7 +608,7 @@ class _PinnedForumGroup extends ConsumerWidget {
                 ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: selectedIcon,
+                  initialValue: selectedIcon,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Icono'),
                   items: _forumIconDropdownItems(),

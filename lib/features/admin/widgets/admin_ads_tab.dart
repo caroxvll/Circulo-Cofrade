@@ -1182,7 +1182,7 @@ class _AdFormSheetState extends ConsumerState<_AdFormSheet> {
 
       final rawTarget = _targetUrl.text.trim();
       targetUrl = rawTarget.isEmpty
-          ? 'https://cofradeo.app/calendario'
+          ? 'https://circulocofrade.es/calendario'
           : normalizeAdTargetUrl(rawTarget);
       calendarEventId = eventId;
       imageUrl = existing?.imageUrl;
@@ -1756,7 +1756,7 @@ class _AdPrioritySection extends ConsumerWidget {
       description: '',
       sponsorName: '',
       buttonText: '',
-      targetUrl: 'https://cofradeo.app',
+      targetUrl: 'https://circulocofrade.es',
       placement: placement,
       forumId: forumId,
       topicId: topicId,

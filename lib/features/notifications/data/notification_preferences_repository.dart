@@ -13,7 +13,7 @@ class NotificationPreferencesRepository {
   Future<NotificationPreferences> fetch(String userId) async {
     if (_client == null) return const NotificationPreferences();
 
-    final row = await _client!
+    final row = await _client
         .from('notification_preferences')
         .select()
         .eq('user_id', userId)
@@ -29,7 +29,7 @@ class NotificationPreferencesRepository {
   }) async {
     if (_client == null) throw const NotificationPreferencesUnavailable();
 
-    await _client!.from('notification_preferences').upsert({
+    await _client.from('notification_preferences').upsert({
       'user_id': userId,
       'notify_hashtags': prefs.notifyHashtags,
       'notify_profiles': prefs.notifyProfiles,

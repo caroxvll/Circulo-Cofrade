@@ -219,8 +219,8 @@ class SsLiveUpdatesRepository {
           if (handleForDb != null && handleForDb.isNotEmpty)
             'author_handle': handleForDb,
           if (image != null && image.isNotEmpty) 'image_url': image,
-          if (latitude != null) 'latitude': latitude,
-          if (longitude != null) 'longitude': longitude,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
         })
         .select('*, profiles!user_id(handle, avatar_url)')
         .single();

@@ -11,14 +11,16 @@ void main() {
       expect(parseHermandadSectionQuery('patrimonio'), 'patrimonio');
     });
 
-    test('todas returns null', () {
-      expect(parseHermandadSectionQuery('todas'), isNull);
-      expect(parseHermandadSectionQuery('all'), isNull);
-      expect(parseHermandadSectionQuery(''), isNull);
+    // Ya no hay pestaña «Todas»: sin sección válida se abre Noticias.
+    test('todas / vacío / sin valor abren Noticias', () {
+      expect(parseHermandadSectionQuery('todas'), 'noticia');
+      expect(parseHermandadSectionQuery('all'), 'noticia');
+      expect(parseHermandadSectionQuery(''), 'noticia');
+      expect(parseHermandadSectionQuery(null), 'noticia');
     });
 
-    test('invalid returns null', () {
-      expect(parseHermandadSectionQuery('foo'), isNull);
+    test('un valor desconocido abre Noticias', () {
+      expect(parseHermandadSectionQuery('foo'), 'noticia');
     });
   });
 

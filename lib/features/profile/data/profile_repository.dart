@@ -24,7 +24,7 @@ class ProfileRepository {
   Future<Set<String>> fetchPrivateProfileIds() async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('profiles')
         .select('id')
         .eq('is_private', true);
@@ -35,7 +35,7 @@ class ProfileRepository {
   Future<UserProfile?> fetchByUserId(String userId) async {
     if (_client == null) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('profiles')
         .select()
         .eq('id', userId)
@@ -72,7 +72,7 @@ class ProfileRepository {
   Future<int> countUserTopics(String userId) async {
     if (_client == null) return 0;
     try {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_topics')
           .select('id')
           .eq('author_id', userId)
@@ -112,7 +112,7 @@ class ProfileRepository {
       payload['is_private'] = isPrivate;
     }
 
-    final row = await _client!
+    final row = await _client
         .from('profiles')
         .update(payload)
         .eq('id', userId)
@@ -141,7 +141,7 @@ class ProfileRepository {
     };
     final path = '$userId/avatar.$extension';
 
-    await _client!.storage
+    await _client.storage
         .from(_avatarBucket)
         .uploadBinary(
           path,
@@ -149,11 +149,11 @@ class ProfileRepository {
           fileOptions: FileOptions(upsert: true, contentType: mimeType),
         );
 
-    final publicUrl = _client!.storage.from(_avatarBucket).getPublicUrl(path);
+    final publicUrl = _client.storage.from(_avatarBucket).getPublicUrl(path);
 
     final cacheBusted = '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'avatar_url': cacheBusted,
@@ -183,7 +183,7 @@ class ProfileRepository {
     };
     final path = '$userId/cover.$extension';
 
-    await _client!.storage
+    await _client.storage
         .from(_avatarBucket)
         .uploadBinary(
           path,
@@ -191,10 +191,10 @@ class ProfileRepository {
           fileOptions: FileOptions(upsert: true, contentType: mimeType),
         );
 
-    final publicUrl = _client!.storage.from(_avatarBucket).getPublicUrl(path);
+    final publicUrl = _client.storage.from(_avatarBucket).getPublicUrl(path);
     final cacheBusted = '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'cover_image_url': cacheBusted,
@@ -210,7 +210,7 @@ class ProfileRepository {
       throw const ProfileUnavailableException();
     }
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'cover_image_url': null,
@@ -225,7 +225,7 @@ class ProfileRepository {
     final normalized = handle.replaceAll('@', '').trim().toLowerCase();
     if (normalized.isEmpty) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('profiles')
         .select('id')
         .isFilter('suspended_at', null)
@@ -244,7 +244,7 @@ class ProfileRepository {
     final normalized = query.replaceAll('@', '').trim().toLowerCase();
     if (normalized.isEmpty) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('profiles')
         .select('id, handle, display_name, avatar_url, suspended_at')
         .isFilter('suspended_at', null)
@@ -268,7 +268,7 @@ class ProfileRepository {
     if (_client == null) return [];
 
     try {
-      final topicRows = await _client!
+      final topicRows = await _client
           .from('forum_topics')
           .select(
             'id, forum_id, title, excerpt, created_at, status, season_key, '
@@ -278,7 +278,7 @@ class ProfileRepository {
           .order('created_at', ascending: false)
           .limit(400);
 
-      final replyRows = await _client!
+      final replyRows = await _client
           .from('forum_replies')
           .select(
             'id, topic_id, content, created_at, like_count, '
@@ -371,7 +371,7 @@ class ProfileRepository {
     if (_client == null) return null;
 
     try {
-      final topicRows = await _client!
+      final topicRows = await _client
           .from('forum_topics')
           .select(
             'id, forum_id, title, excerpt, created_at, status, season_key, '
@@ -381,7 +381,7 @@ class ProfileRepository {
           .order('created_at', ascending: false)
           .limit(5);
 
-      final replyRows = await _client!
+      final replyRows = await _client
           .from('forum_replies')
           .select(
             'id, topic_id, content, created_at, like_count, '
@@ -474,7 +474,7 @@ class ProfileRepository {
     final ids = forumIds.whereType<String>().toSet();
     if (ids.isEmpty) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_pillars')
         .select('id, name, icon_key')
         .inFilter('id', ids.toList());

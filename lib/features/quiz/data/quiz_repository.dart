@@ -27,14 +27,14 @@ class QuizRepository {
   Future<QuizLivePayload> fetchLivePayload() async {
     if (_client == null) return const QuizLivePayload(state: 'idle');
 
-    final raw = await _client!.rpc('quiz_get_live_payload');
+    final raw = await _client.rpc('quiz_get_live_payload');
     return _livePayloadFromJson(Map<String, dynamic>.from(raw as Map));
   }
 
   Future<DateTime> openRound(String roundId) async {
     if (_client == null) throw const QuizUnavailableException();
 
-    final raw = await _client!.rpc('quiz_open_round', params: {
+    final raw = await _client.rpc('quiz_open_round', params: {
       'p_round_id': roundId,
     });
     final map = Map<String, dynamic>.from(raw as Map);
@@ -45,7 +45,7 @@ class QuizRepository {
   Future<QuizSubmitResult?> forfeitRound(String roundId) async {
     if (_client == null) throw const QuizUnavailableException();
 
-    final raw = await _client!.rpc('quiz_forfeit_round', params: {
+    final raw = await _client.rpc('quiz_forfeit_round', params: {
       'p_round_id': roundId,
     });
     final map = Map<String, dynamic>.from(raw as Map);
@@ -82,7 +82,7 @@ class QuizRepository {
   }) async {
     if (_client == null) throw const QuizUnavailableException();
 
-    final raw = await _client!.rpc(
+    final raw = await _client.rpc(
       'quiz_submit_answer',
       params: {
         'p_round_id': roundId,
@@ -113,7 +113,7 @@ class QuizRepository {
 
   Future<void> markRevealSeen(String roundId) async {
     if (_client == null) return;
-    await _client!.rpc('quiz_mark_reveal_seen', params: {
+    await _client.rpc('quiz_mark_reveal_seen', params: {
       'p_round_id': roundId,
     });
   }
@@ -123,7 +123,7 @@ class QuizRepository {
   }) async {
     if (_client == null) return const [];
 
-    final raw = await _client!.rpc(
+    final raw = await _client.rpc(
       'quiz_monthly_leaderboard',
       params: {'p_year_month': yearMonth},
     );
@@ -145,7 +145,7 @@ class QuizRepository {
       );
     }
 
-    final raw = await _client!.rpc(
+    final raw = await _client.rpc(
       'quiz_monthly_ranking_bundle',
       params: {
         'p_year_month': yearMonth,
@@ -178,7 +178,7 @@ class QuizRepository {
   Future<List<QuizQuestion>> fetchQuestionsForJunta() async {
     if (_client == null) return const [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('quiz_questions')
         .select()
         .order('created_at', ascending: false)
@@ -191,7 +191,7 @@ class QuizRepository {
   Future<Set<String>> fetchLaunchedQuestionIds() async {
     if (_client == null) return const {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('quiz_rounds')
         .select('question_id')
         .inFilter('status', ['live', 'closed']);
@@ -213,10 +213,10 @@ class QuizRepository {
     String? imageUrl,
   }) async {
     if (_client == null) throw const QuizUnavailableException();
-    final uid = _client!.auth.currentUser?.id;
+    final uid = _client.auth.currentUser?.id;
     if (uid == null) throw const QuizUnavailableException();
 
-    final row = await _client!
+    final row = await _client
         .from('quiz_questions')
         .insert({
           'prompt': prompt.trim(),
@@ -244,7 +244,7 @@ class QuizRepository {
     String? rejectionReason,
   }) async {
     if (_client == null) throw const QuizUnavailableException();
-    final uid = _client!.auth.currentUser?.id;
+    final uid = _client.auth.currentUser?.id;
 
     final patch = <String, dynamic>{
       'status': switch (status) {
@@ -262,7 +262,7 @@ class QuizRepository {
       patch['rejection_reason'] = rejectionReason;
     }
 
-    await _client!
+    await _client
         .from('quiz_questions')
         .update(patch)
         .eq('id', questionId);
@@ -294,7 +294,7 @@ class QuizRepository {
     String yearMonth,
   ) async {
     if (_client == null) throw const QuizUnavailableException();
-    final raw = await _client!.rpc(
+    final raw = await _client.rpc(
       'quiz_delete_questions_for_month',
       params: {'p_year_month': yearMonth},
     );
@@ -316,7 +316,7 @@ class QuizRepository {
   /// Preguntas programadas para un día futuro. Clave = id de pregunta.
   Future<Map<String, DateTime>> fetchScheduledRounds() async {
     if (_client == null) return const {};
-    final rows = await _client!
+    final rows = await _client
         .from('quiz_rounds')
         .select('question_id, play_on')
         .eq('status', 'scheduled')
@@ -343,7 +343,7 @@ class QuizRepository {
         '${day.year.toString().padLeft(4, '0')}-'
         '${day.month.toString().padLeft(2, '0')}-'
         '${day.day.toString().padLeft(2, '0')}';
-    await _client!.rpc('quiz_schedule_round', params: {
+    await _client.rpc('quiz_schedule_round', params: {
       'p_question_id': questionId,
       'p_day': date,
     });
@@ -351,7 +351,7 @@ class QuizRepository {
 
   Future<void> cancelScheduledRound(String questionId) async {
     if (_client == null) throw const QuizUnavailableException();
-    await _client!.rpc('quiz_cancel_scheduled_round', params: {
+    await _client.rpc('quiz_cancel_scheduled_round', params: {
       'p_question_id': questionId,
     });
   }
@@ -397,7 +397,7 @@ class QuizRepository {
 
   Future<QuizSeasonInfo> fetchSeasonInfo() async {
     if (_client == null) return const QuizSeasonInfo();
-    final rows = await _client!
+    final rows = await _client
         .from('app_config')
         .select('key, value')
         .inFilter('key', [seasonStartsOnConfigKey, seasonMessageConfigKey]);
@@ -434,7 +434,7 @@ class QuizRepository {
             '${startsOn.day.toString().padLeft(2, '0')}';
     final msgValue = message?.trim() ?? '';
     final now = DateTime.now().toUtc().toIso8601String();
-    await _client!.from('app_config').upsert([
+    await _client.from('app_config').upsert([
       {
         'key': seasonStartsOnConfigKey,
         'value': startsValue,
@@ -451,7 +451,7 @@ class QuizRepository {
   /// Visible para usuarios por defecto si la clave aún no existe.
   Future<bool> fetchLiveVisible() async {
     if (_client == null) return true;
-    final row = await _client!
+    final row = await _client
         .from('app_config')
         .select('value')
         .eq('key', liveVisibleConfigKey)
@@ -463,7 +463,7 @@ class QuizRepository {
 
   Future<void> saveLiveVisible(bool visible) async {
     if (_client == null) throw const QuizUnavailableException();
-    await _client!.from('app_config').upsert({
+    await _client.from('app_config').upsert({
       'key': liveVisibleConfigKey,
       'value': visible ? 'true' : 'false',
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -473,7 +473,7 @@ class QuizRepository {
   Future<QuizRound> launchRound(String questionId, {bool force = false}) async {
     if (_client == null) throw const QuizUnavailableException();
 
-    final raw = await _client!.rpc(
+    final raw = await _client.rpc(
       'quiz_launch_round',
       params: {
         'p_question_id': questionId,
@@ -497,7 +497,7 @@ class QuizRepository {
 
   Future<int> closeLiveRound() async {
     if (_client == null) throw const QuizUnavailableException();
-    final raw = await _client!.rpc('quiz_close_live_round');
+    final raw = await _client.rpc('quiz_close_live_round');
     final map = Map<String, dynamic>.from(raw as Map);
     return (map['closed'] as num?)?.toInt() ?? 0;
   }
@@ -507,7 +507,7 @@ class QuizRepository {
     required String imageUrl,
   }) async {
     if (_client == null) throw const QuizUnavailableException();
-    await _client!
+    await _client
         .from('quiz_questions')
         .update({
           'image_url': imageUrl,
@@ -521,7 +521,7 @@ class QuizRepository {
     required String audioUrl,
   }) async {
     if (_client == null) throw const QuizUnavailableException();
-    await _client!
+    await _client
         .from('quiz_questions')
         .update({
           'audio_url': audioUrl,
@@ -532,7 +532,7 @@ class QuizRepository {
 
   Future<Set<String>> fetchQuizAuthorIds() async {
     if (_client == null) return {};
-    final rows = await _client!.from('quiz_authors').select('profile_id');
+    final rows = await _client.from('quiz_authors').select('profile_id');
     return {
       for (final row in rows) row['profile_id'] as String,
     };
@@ -540,9 +540,9 @@ class QuizRepository {
 
   Future<bool> canCurrentUserCreateQuiz() async {
     if (_client == null) return false;
-    final uid = _client!.auth.currentUser?.id;
+    final uid = _client.auth.currentUser?.id;
     if (uid == null) return false;
-    final row = await _client!
+    final row = await _client
         .from('quiz_authors')
         .select('profile_id')
         .eq('profile_id', uid)
@@ -555,14 +555,14 @@ class QuizRepository {
     required bool enabled,
   }) async {
     if (_client == null) throw const QuizUnavailableException();
-    final uid = _client!.auth.currentUser?.id;
+    final uid = _client.auth.currentUser?.id;
     if (enabled) {
-      await _client!.from('quiz_authors').upsert({
+      await _client.from('quiz_authors').upsert({
         'profile_id': profileId,
         'granted_by': uid,
       });
     } else {
-      await _client!
+      await _client
           .from('quiz_authors')
           .delete()
           .eq('profile_id', profileId);
@@ -593,7 +593,7 @@ class QuizRepository {
     );
 
     final path = '$questionId/cover.${prepared.extension}';
-    await _client!.storage.from(_imagesBucket).uploadBinary(
+    await _client.storage.from(_imagesBucket).uploadBinary(
           path,
           prepared.bytes,
           fileOptions: FileOptions(
@@ -601,7 +601,7 @@ class QuizRepository {
             contentType: prepared.contentType,
           ),
         );
-    final url = _client!.storage.from(_imagesBucket).getPublicUrl(path);
+    final url = _client.storage.from(_imagesBucket).getPublicUrl(path);
     return '$url?v=${DateTime.now().millisecondsSinceEpoch}';
   }
 
@@ -624,7 +624,7 @@ class QuizRepository {
       _ => 'm4a',
     };
     final path = '$questionId/clip.$safeExt';
-    await _client!.storage.from(_audioBucket).uploadBinary(
+    await _client.storage.from(_audioBucket).uploadBinary(
           path,
           bytes,
           fileOptions: FileOptions(
@@ -632,7 +632,7 @@ class QuizRepository {
             contentType: mimeType,
           ),
         );
-    final url = _client!.storage.from(_audioBucket).getPublicUrl(path);
+    final url = _client.storage.from(_audioBucket).getPublicUrl(path);
     return '$url?v=${DateTime.now().millisecondsSinceEpoch}';
   }
 

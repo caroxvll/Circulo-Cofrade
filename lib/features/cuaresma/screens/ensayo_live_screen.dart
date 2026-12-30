@@ -28,6 +28,7 @@ import '../../profile/profile_provider.dart';
 import '../../profile/widgets/suspended_account_banner.dart';
 import '../cuaresma_ensayos_provider.dart';
 import '../models/event_live_update.dart';
+import '../utils/live_act_copy.dart';
 import '../widgets/ensayo_live_design.dart';
 
 class EnsayoLiveScreen extends ConsumerStatefulWidget {
@@ -47,6 +48,13 @@ class EnsayoLiveScreen extends ConsumerStatefulWidget {
 }
 
 class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
+  /// Textos del acto («el ensayo», «la procesión», «el besamanos»…).
+  LiveActCopy get _copy {
+    final event =
+        ref.read(calendarEventByIdProvider(widget.eventId)).asData?.value;
+    return liveActCopy(event?.type ?? EventType.evento);
+  }
+
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
   Timer? _refreshTimer;
@@ -112,7 +120,7 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
         title: Text(close ? '¿Cerrar el live?' : '¿Reabrir el live?'),
         content: Text(
           close
-              ? 'Nadie podrá publicar más avisos. Úsalo si el ensayo termina '
+              ? 'Nadie podrá publicar más avisos. Úsalo si ${_copy.the} termina '
                   'antes (lluvia, cancelación, etc.).'
               : 'Se volverá a permitir publicar avisos según la ventana horaria '
                   '(o forzado abierto).',
@@ -171,11 +179,7 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
           permission == LocationPermission.deniedForever) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Activa la ubicación para compartir dónde está el ensayo',
-            ),
-          ),
+          SnackBar(content: Text(_copy.locationPrompt)),
         );
         return;
       }
@@ -233,7 +237,7 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
     final message = _messageController.text.trim();
     if (message.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escribe dónde va el ensayo')),
+        SnackBar(content: Text(_copy.emptyTextError)),
       );
       return;
     }
@@ -251,8 +255,8 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
     if (event == null || !ensayoLiveAllowsPosting(event)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Aún no ha empezado el ensayo. Espera al inicio.'),
+        SnackBar(
+          content: Text('Aún no ha empezado ${_copy.the}. Espera al inicio.'),
         ),
       );
       return;
@@ -439,8 +443,10 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
             return _ErrorState(onBack: () => context.pop());
           }
 
-          final isFinished = ensayoStatusLabel(event, now: now) == 'Finalizado';
           final isLive = ensayoLiveAllowsPosting(event, now: now);
+          // En opiniones el acto puede haber acabado y seguir abierto.
+          final isFinished =
+              !isLive && ensayoStatusLabel(event, now: now) == 'Finalizado';
           final canPost = profile != null && !isSuspended && isLive;
 
           return Column(
@@ -465,7 +471,7 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                           child: EnsayoLiveSectionHeader(
-                            title: 'Avisos en directo',
+                            title: liveActCopy(event.type).threadTitle,
                             subtitle: updatesAsync.maybeWhen(
                               data: (updates) => ensayoLiveFeedSubtitle(
                                 event: event,
@@ -543,7 +549,7 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
                   onSubmit: _submit,
                 )
               else if (isFinished)
-                const EnsayoLiveClosedBar()
+                EnsayoLiveClosedBar(event: event)
               else if (!isLive)
                 EnsayoLiveWaitingBar(event: event),
             ],
@@ -776,7 +782,7 @@ class _ErrorState extends StatelessWidget {
             const Icon(Icons.event_busy_outlined, size: 40),
             const SizedBox(height: 12),
             Text(
-              'No encontramos este ensayo',
+              'No encontramos este acto',
               style: TopicDetailTypography.title(),
               textAlign: TextAlign.center,
             ),

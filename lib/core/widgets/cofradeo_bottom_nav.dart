@@ -68,6 +68,7 @@ class CofradeoBottomNav extends StatelessWidget {
     required this.onTap,
     this.showCalendarDot = false,
     this.showNotificationsDot = false,
+    this.showCommunityLiveDot = false,
     this.communityLabel = 'Comunidad',
     this.communityIcon = Icons.groups_outlined,
     this.communitySelectedIcon = Icons.groups,
@@ -77,6 +78,9 @@ class CofradeoBottomNav extends StatelessWidget {
   final ValueChanged<int> onTap;
   final bool showCalendarDot;
   final bool showNotificationsDot;
+
+  /// Semana Santa en directo: punto en Comunidad mientras no estés en ella.
+  final bool showCommunityLiveDot;
   final String communityLabel;
   final IconData communityIcon;
   final IconData communitySelectedIcon;
@@ -128,7 +132,8 @@ class CofradeoBottomNav extends StatelessWidget {
                 final isSelected = index == currentIndex;
                 final showDot =
                     (index == 0 && showCalendarDot && !isSelected) ||
-                    (index == 3 && showNotificationsDot && !isSelected);
+                    (index == 3 && showNotificationsDot && !isSelected) ||
+                    (index == 2 && showCommunityLiveDot && !isSelected);
                 return Expanded(
                   child: GestureDetector(
                     onTap: () => onTap(index),

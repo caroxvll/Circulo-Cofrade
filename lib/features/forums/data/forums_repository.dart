@@ -766,6 +766,59 @@ class ForumsRepository {
     return rows.map(_topicFromRow).toList();
   }
 
+  /// Fotos por tema (portada + las de detrás).
+  static const maxTopicPhotos = 6;
+
+  /// Sube una foto del tema con nombre único (no pisa la portada anterior,
+  /// que puede haber pasado a la galería).
+  Future<String> uploadTopicImage({
+    required String topicId,
+    required Uint8List bytes,
+  }) async {
+    final client = _client;
+    if (client == null) throw const ForumsRemoteUnavailableException();
+
+    CompressedImage compressed;
+    try {
+      compressed = await compressImageForUploadAsync(
+        bytes,
+        maxBytes: maxTopicCoverBytes,
+      );
+    } on ImageTooLargeAfterCompressException {
+      throw const TopicCoverTooLargeException();
+    }
+
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final path = '$topicId/photo-$stamp.jpg';
+    await client.storage.from(_topicCoversBucket).uploadBinary(
+          path,
+          compressed.bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    return client.storage.from(_topicCoversBucket).getPublicUrl(path);
+  }
+
+  /// Portada + galería del tema (el autor). [coverImageUrl] null = sin fotos.
+  Future<void> setTopicPhotosAsOwner({
+    required String topicId,
+    required String? coverImageUrl,
+    required List<String> galleryImageUrls,
+    String? coverImageCredit,
+  }) async {
+    if (!_useRemote) throw const ForumsRemoteUnavailableException();
+    final cover = coverImageUrl?.trim();
+    final credit = coverImageCredit?.trim();
+    await _client!.from('forum_topics').update({
+      'cover_image_url': (cover == null || cover.isEmpty) ? null : cover,
+      'gallery_image_urls': (cover == null || cover.isEmpty)
+          ? <String>[]
+          : galleryImageUrls.take(maxTopicPhotos - 1).toList(),
+      if (coverImageCredit != null)
+        'cover_image_credit': (credit == null || credit.isEmpty) ? null : credit,
+      'edited_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', topicId);
+  }
+
   Future<String> uploadTopicCover({
     required String topicId,
     required Uint8List bytes,

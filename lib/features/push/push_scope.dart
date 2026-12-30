@@ -43,8 +43,8 @@ class _PushScopeState extends ConsumerState<PushScope> {
   Widget build(BuildContext context) {
     if (ref.watch(firebaseReadyProvider)) {
       ref.listen(authStateChangesProvider, (previous, next) {
-        final prevId = previous?.asData?.value.session?.user?.id;
-        final nextId = next.asData?.value.session?.user?.id;
+        final prevId = previous?.asData?.value.session?.user.id;
+        final nextId = next.asData?.value.session?.user.id;
         if (prevId != null && nextId == null) {
           _seenPrefsUserId = null;
         }

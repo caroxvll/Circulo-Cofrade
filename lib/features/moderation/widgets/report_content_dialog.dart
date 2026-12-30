@@ -113,7 +113,7 @@ Future<void> submitContentReport({
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: selected,
+                  initialValue: selected,
                   borderRadius: BorderRadius.circular(12),
                   decoration: InputDecoration(
                     filled: true,

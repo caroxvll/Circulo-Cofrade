@@ -204,15 +204,18 @@ class CalendarEventTiming {
 }
 
 Duration _defaultEventDuration(EventType type) => switch (type) {
-      // Estimación para “en curso” / fin de ventana en la app (no es duración real del cortejo).
-      EventType.procesion => const Duration(hours: 4),
-      EventType.gloria => const Duration(hours: 2),
+      // Estimación para “en curso” / fin de ventana en la app (no es duración
+      // real del cortejo). Igual que en SQL can_post_event_live_update
+      // (supabase/event_live_more_types.sql). Con hora de fin o franjas, mandan.
+      EventType.procesion => const Duration(hours: 6),
+      EventType.gloria => const Duration(hours: 4),
       EventType.ensayo => const Duration(hours: 4),
       EventType.iguala => const Duration(hours: 4),
       EventType.concierto => const Duration(hours: 2),
       EventType.culto => const Duration(hours: 2),
-      EventType.besamanos => const Duration(hours: 2),
-      EventType.besapies => const Duration(hours: 2),
+      // Besamanos / besapiés suelen durar el día entero.
+      EventType.besamanos => const Duration(hours: 8),
+      EventType.besapies => const Duration(hours: 8),
       EventType.quinario => const Duration(hours: 2),
       EventType.triduo => const Duration(hours: 2),
       EventType.pregon => const Duration(hours: 2),
@@ -258,15 +261,35 @@ String formatEventClockTime(DateTime dateTime) {
   return '$hours:$minutes';
 }
 
-/// ¿El live admite avisos ahora? (alineado con SQL can_post_event_live_update).
+/// Las opiniones siguen abiertas estos días tras el último día del acto.
+const eventOpinionsGraceDays = 2;
+
+/// Hasta cuándo se puede opinar (fin del día tras [eventOpinionsGraceDays]).
+DateTime eventOpinionsClosesAt(CalendarEvent event) {
+  final last = eventSpanEndDay(event) ?? calendarDay(event.date);
+  return addCalendarDaysLocal(last, eventOpinionsGraceDays + 1);
+}
+
+DateTime addCalendarDaysLocal(DateTime day, int days) =>
+    DateTime(day.year, day.month, day.day + days);
+
+/// ¿El hilo admite mensajes ahora? (alineado con SQL can_post_event_live_update).
+/// Directo: dentro de su horario. Opiniones: desde que empieza hasta
+/// [eventOpinionsGraceDays] días después. Informativos: nunca.
 bool eventLiveAllowsPosting(CalendarEvent event, {DateTime? now}) {
   if (!event.isPublished) return false;
+  if (event.type.engagement == EventEngagement.info) return false;
   switch (event.liveForceState) {
     case EventLiveForceState.closed:
       return false;
     case EventLiveForceState.open:
       return true;
     case EventLiveForceState.auto:
+      if (event.type.isOpinionThread) {
+        final clock = now ?? DateTime.now();
+        final start = eventStartDateTime(event) ?? calendarDay(event.date);
+        return !clock.isBefore(start) && clock.isBefore(eventOpinionsClosesAt(event));
+      }
       final timing = calendarEventTiming(event, now: now);
       return timing?.kind == CalendarEventTimingKind.inProgress;
   }

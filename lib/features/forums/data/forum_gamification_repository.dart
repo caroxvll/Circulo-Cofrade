@@ -16,7 +16,7 @@ class ForumGamificationRepository {
       return CofradeGamificationSnapshot.empty;
     }
 
-    final trophyRows = await _client!
+    final trophyRows = await _client
         .from('profile_trophies')
         .select('trophy_id, unlocked_at')
         .eq('user_id', userId)
@@ -27,7 +27,7 @@ class ForumGamificationRepository {
         row['trophy_id'] as String,
     ];
 
-    final profileRow = await _client!
+    final profileRow = await _client
         .from('profiles')
         .select('trophy_points')
         .eq('id', userId)
@@ -55,27 +55,27 @@ class ForumGamificationRepository {
       'forum_reactions_received',
       params: {'p_user_id': userId},
     );
-    final validReplies = await _client!.rpc(
+    final validReplies = await _client.rpc(
       'forum_valid_reply_count',
       params: {'p_user_id': userId},
     );
-    final topicsCreated = await _client!.rpc(
+    final topicsCreated = await _client.rpc(
       'forum_topics_created_count',
       params: {'p_user_id': userId},
     );
-    final topicViews = await _client!.rpc(
+    final topicViews = await _client.rpc(
       'forum_topic_views_total',
       params: {'p_user_id': userId},
     );
-    final maxTopicFollowers = await _client!.rpc(
+    final maxTopicFollowers = await _client.rpc(
       'forum_max_topic_followers',
       params: {'p_user_id': userId},
     );
-    final maxHashtagFollowers = await _client!.rpc(
+    final maxHashtagFollowers = await _client.rpc(
       'forum_max_hashtag_followers',
       params: {'p_user_id': userId},
     );
-    final profileRow = await _client!
+    final profileRow = await _client
         .from('profiles')
         .select('follower_count')
         .eq('id', userId)

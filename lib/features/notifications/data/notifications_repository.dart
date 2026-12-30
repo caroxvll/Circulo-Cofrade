@@ -17,7 +17,7 @@ class NotificationsRepository {
   Future<List<AppNotification>> fetchForUser(String userId) async {
     if (_client == null) return List.from(mockNotifications);
 
-    final rows = await _client!
+    final rows = await _client
         .from('notifications')
         .select()
         .eq('user_id', userId)
@@ -34,7 +34,7 @@ class NotificationsRepository {
   Future<void> markAllRead(String userId) async {
     if (_client == null) return;
 
-    await _client!
+    await _client
         .from('notifications')
         .update({'read_at': DateTime.now().toUtc().toIso8601String()})
         .eq('user_id', userId)
@@ -44,7 +44,7 @@ class NotificationsRepository {
   Future<void> markRead(String userId, String notificationId) async {
     if (_client == null) return;
 
-    await _client!
+    await _client
         .from('notifications')
         .update({'read_at': DateTime.now().toUtc().toIso8601String()})
         .eq('user_id', userId)
@@ -54,7 +54,7 @@ class NotificationsRepository {
   Future<void> delete(String userId, String notificationId) async {
     if (_client == null) return;
 
-    await _client!
+    await _client
         .from('notifications')
         .delete()
         .eq('user_id', userId)
@@ -67,7 +67,7 @@ class NotificationsRepository {
   ) async {
     if (_client == null) return;
 
-    await _client!
+    await _client
         .from('notifications')
         .delete()
         .eq('user_id', userId)
@@ -83,7 +83,7 @@ class NotificationsRepository {
     if (_client == null) return;
 
     final now = DateTime.now().toUtc().toIso8601String();
-    await _client!
+    await _client
         .from('notifications')
         .update({'read_at': now})
         .eq('user_id', userId)
@@ -95,7 +95,7 @@ class NotificationsRepository {
   Future<void> deleteAll(String userId) async {
     if (_client == null) return;
 
-    await _client!.from('notifications').delete().eq('user_id', userId);
+    await _client.from('notifications').delete().eq('user_id', userId);
   }
 
   AppNotification? fromRealtimeRecord(Map<String, dynamic> record) {

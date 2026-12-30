@@ -219,13 +219,18 @@ class _OptionalUpdateBanner extends StatelessWidget {
               style: TextButton.styleFrom(foregroundColor: AppColors.burgundy),
               child: const Text('Actualizar'),
             ),
-            IconButton(
-              onPressed: onClose,
-              tooltip: 'Ahora no',
-              icon: const Icon(
-                Icons.close_rounded,
-                size: 20,
-                color: AppColors.textMuted,
+            // Sin `tooltip`: este aviso va en MaterialApp.builder, por encima
+            // del Navigator, y ahí no hay Overlay (rompería la app).
+            Semantics(
+              button: true,
+              label: 'Ahora no',
+              child: IconButton(
+                onPressed: onClose,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: AppColors.textMuted,
+                ),
               ),
             ),
           ],

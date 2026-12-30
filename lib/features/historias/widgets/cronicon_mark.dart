@@ -45,7 +45,7 @@ class CroniconMasthead extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     );
   }

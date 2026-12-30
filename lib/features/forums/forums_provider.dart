@@ -905,6 +905,8 @@ class TopicSubmitController {
     String? coverImageCredit,
     String? relatedForumId,
     TopicPollDraft? poll,
+    /// Varias fotos (la primera es la portada). Si viene, manda sobre [coverBytes].
+    List<Uint8List>? photos,
   }) async {
     if (forumId == 'hermandades') {
       throw const HermandadTopicsClosedException();
@@ -951,7 +953,19 @@ class TopicSubmitController {
       relatedForumId: related,
     );
 
-    if (coverBytes != null && coverBytes.isNotEmpty) {
+    if (photos != null && photos.isNotEmpty) {
+      final urls = <String>[];
+      for (final bytes in photos.take(ForumsRepository.maxTopicPhotos)) {
+        urls.add(await repo.uploadTopicImage(topicId: topic.id, bytes: bytes));
+      }
+      await repo.setTopicPhotosAsOwner(
+        topicId: topic.id,
+        coverImageUrl: urls.first,
+        galleryImageUrls: urls.skip(1).toList(),
+        coverImageCredit: coverImageCredit,
+      );
+      topic = await repo.fetchTopic(forumId, topic.id) ?? topic;
+    } else if (coverBytes != null && coverBytes.isNotEmpty) {
       final url = await repo.uploadTopicCover(
         topicId: topic.id,
         bytes: coverBytes,

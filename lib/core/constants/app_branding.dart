@@ -11,6 +11,8 @@ abstract final class AppBranding {
   static const joinCta = 'Únete a Círculo Cofrade';
 
   /// Origen https para enlaces compartidos y App Links.
-  /// Requiere `assetlinks.json` / AASA en el dominio para abrir la app sola.
-  static const webOrigin = 'https://cofradeo.app';
+  /// Requiere `assetlinks.json` / AASA en el dominio para abrir la app sola
+  /// (están en web/.well-known/ y se publican con la versión web).
+  /// Antes era cofradeo.app, que nunca llegó a estar activo.
+  static const webOrigin = 'https://circulocofrade.es';
 }

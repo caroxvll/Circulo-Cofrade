@@ -12,7 +12,7 @@ class ModerationRepository {
   Future<Set<String>> fetchBlockedUserIds(String blockerId) async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('blocks')
         .select('blocked_id')
         .eq('blocker_id', blockerId);
@@ -25,7 +25,7 @@ class ModerationRepository {
   ) async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('blocks')
         .select('blocked_id, created_at, profiles!blocked_id(id, handle, display_name, avatar_url, bio)')
         .eq('blocker_id', blockerId)
@@ -40,7 +40,7 @@ class ModerationRepository {
   }) async {
     if (_client == null) return false;
 
-    final row = await _client!
+    final row = await _client
         .from('blocks')
         .select('blocker_id')
         .eq('blocker_id', blockerId)
@@ -56,7 +56,7 @@ class ModerationRepository {
   }) async {
     if (_client == null) throw const ModerationUnavailableException();
 
-    await _client!.from('blocks').upsert({
+    await _client.from('blocks').upsert({
       'blocker_id': blockerId,
       'blocked_id': blockedId,
     });
@@ -68,7 +68,7 @@ class ModerationRepository {
   }) async {
     if (_client == null) throw const ModerationUnavailableException();
 
-    await _client!
+    await _client
         .from('blocks')
         .delete()
         .eq('blocker_id', blockerId)
@@ -99,7 +99,7 @@ class ModerationRepository {
   }) async {
     if (_client == null) throw const ModerationUnavailableException();
 
-    await _client!.from('reports').insert({
+    await _client.from('reports').insert({
       'reporter_id': reporterId,
       'target_type': targetType,
       'target_id': targetId,
@@ -111,7 +111,7 @@ class ModerationRepository {
   Future<Set<String>> fetchSuspendedUserIds() async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('profiles')
         .select('id')
         .not('suspended_at', 'is', null);

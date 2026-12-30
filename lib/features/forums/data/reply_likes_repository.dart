@@ -36,7 +36,7 @@ class ReplyLikesRepository {
   }) async {
     if (_client == null || replyIds.isEmpty) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_reply_likes')
         .select('reply_id, reaction')
         .eq('user_id', userId)
@@ -55,13 +55,13 @@ class ReplyLikesRepository {
     if (_client == null || replyIds.isEmpty) return {};
 
     try {
-      final rows = await _client!.rpc(
+      final rows = await _client.rpc(
         'reply_reaction_counts',
         params: {'p_reply_ids': replyIds},
       );
       return _parseReactionCountRows(rows as List);
     } catch (_) {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_reply_likes')
           .select('reply_id, reaction')
           .inFilter('reply_id', replyIds);
@@ -82,13 +82,13 @@ class ReplyLikesRepository {
     if (_client == null) return [];
 
     try {
-      final rows = await _client!.rpc(
+      final rows = await _client.rpc(
         'reply_reaction_users',
         params: {'p_reply_id': replyId},
       );
       return _parseReactionUserRows(rows as List);
     } catch (_) {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_reply_likes')
           .select('user_id, reaction, created_at, profiles(handle, display_name, avatar_url)')
           .eq('reply_id', replyId)
@@ -148,7 +148,7 @@ class ReplyLikesRepository {
     if (_client == null) throw const ReplyLikesUnavailableException();
 
     if (reaction == null) {
-      await _client!
+      await _client
           .from('forum_reply_likes')
           .delete()
           .eq('user_id', userId)
@@ -168,7 +168,7 @@ class ReplyLikesRepository {
       row['topic_id'] = tid;
     }
 
-    await _client!.from('forum_reply_likes').upsert(
+    await _client.from('forum_reply_likes').upsert(
       row,
       onConflict: 'reply_id,user_id',
     );
