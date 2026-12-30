@@ -443,8 +443,10 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
             return _ErrorState(onBack: () => context.pop());
           }
 
-          final isFinished = ensayoStatusLabel(event, now: now) == 'Finalizado';
           final isLive = ensayoLiveAllowsPosting(event, now: now);
+          // En opiniones el acto puede haber acabado y seguir abierto.
+          final isFinished =
+              !isLive && ensayoStatusLabel(event, now: now) == 'Finalizado';
           final canPost = profile != null && !isSuspended && isLive;
 
           return Column(
@@ -469,7 +471,7 @@ class _EnsayoLiveScreenState extends ConsumerState<EnsayoLiveScreen> {
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                           child: EnsayoLiveSectionHeader(
-                            title: 'Avisos en directo',
+                            title: liveActCopy(event.type).threadTitle,
                             subtitle: updatesAsync.maybeWhen(
                               data: (updates) => ensayoLiveFeedSubtitle(
                                 event: event,

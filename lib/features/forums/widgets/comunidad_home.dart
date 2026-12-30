@@ -34,8 +34,9 @@ import '../../historias/historias_provider.dart';
 import '../../historias/widgets/historias_shelf_tab.dart';
 import '../../quiz/quiz_provider.dart';
 import '../../semana_santa/models/ss_live_update.dart';
-import '../../semana_santa/widgets/ss_forums_live_chip.dart';
+import '../../semana_santa/semana_santa_season.dart';
 import '../../semana_santa/widgets/ss_radar_section.dart';
+import '../../semana_santa/widgets/ss_season_spotlight.dart';
 import '../data/forum_pillar_covers.dart';
 import '../data/topic_icon_assets.dart';
 import '../followed_people_provider.dart';
@@ -57,6 +58,7 @@ import '../../profile/hermandad_following_provider.dart';
 import '../../profile/open_hermandad_picker.dart';
 import '../../search/follows_provider.dart';
 import 'forum_pillar_icon_mark.dart';
+import 'cuaresma_spotlight_card.dart';
 import 'para_ti_live_events_band.dart';
 import 'x_source.dart';
 
@@ -153,6 +155,8 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
               setState(() => _forYouFilter = _ForYouFilter.values[index]),
         ),
         const Divider(height: 1, thickness: 1, color: AppColors.border),
+        // Semana Santa manda: cabecera fija del directo encima de todo.
+        const SemanaSantaParaTiHeader(),
         if (_forYouFilter == _ForYouFilter.todo) const ParaTiLiveEventsBand(),
         Expanded(
           child: Stack(
@@ -570,6 +574,16 @@ class _ComunidadHomeState extends ConsumerState<ComunidadHome> {
     if (alive < 2) liveliestId = null;
 
     return [
+      // Temporada destacada arriba: Semana Santa (Viernes de Dolores →
+      // Resurrección) o, antes, Cuaresma. Nunca las dos a la vez.
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+        sliver: SliverToBoxAdapter(
+          child: ref.watch(semanaSantaSeasonProvider).active
+              ? const SemanaSantaSpotlightCard()
+              : const CuaresmaSpotlightCard(),
+        ),
+      ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
         sliver: SliverList.separated(
@@ -737,7 +751,6 @@ class _ComunidadHeader extends StatelessWidget {
                 ),
               ),
             ),
-            const SemanaSantaForumsLiveChip(inline: true),
             const SearchQuickAccessButton(iconColor: AppColors.textPrimary),
             const NotificationsBellButton(iconColor: AppColors.textPrimary),
           ],

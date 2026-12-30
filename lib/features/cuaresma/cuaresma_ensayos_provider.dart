@@ -29,25 +29,50 @@ final todayEnsayosProvider =
   return calendarRepo.fetchTodayEnsayos();
 });
 
+/// Actos que salen en «Hoy» de Cuaresma y en la banda de Para ti. Cada uno
+/// con su modo (EventType.engagement): directo, opiniones o informativo.
 const cuaresmaAgendaTypes = {
+  // Directo
   EventType.ensayo,
-  EventType.iguala,
-  EventType.concierto,
+  EventType.traslado,
+  EventType.viaCrucis,
+  EventType.viaCrucisConsejo,
   EventType.procesion,
   EventType.gloria,
+  // Opiniones
+  EventType.concierto,
+  EventType.pregon,
   EventType.triduo,
   EventType.quinario,
   EventType.besamanos,
   EventType.besapies,
-  EventType.traslado,
+  // Informativo
+  EventType.culto,
+  EventType.iguala,
   EventType.muda,
-  EventType.desarma,
   EventType.retranqueo,
-  EventType.viaCrucis,
-  EventType.viaCrucisConsejo,
+  EventType.desarma,
 };
 
-/// Ensayos, igualás y conciertos publicados de hoy.
+/// Días que enseña «Próximos días» en Cuaresma (sin contar hoy).
+const cuaresmaUpcomingDays = 7;
+
+/// Lo que viene en los próximos días (mañana en adelante), por fecha.
+final upcomingCuaresmaAgendaProvider =
+    FutureProvider.autoDispose<List<CalendarEvent>>((ref) async {
+  ref.watch(calendarEventsEpochProvider);
+  final now = DateTime.now();
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  final end = DateTime(now.year, now.month, now.day + 1 + cuaresmaUpcomingDays);
+  final events = await ref.watch(calendarRepositoryProvider).fetchBetween(tomorrow, end);
+  return [
+    for (final event in events)
+      if (cuaresmaAgendaTypes.contains(event.type) && !event.date.isBefore(tomorrow))
+        event,
+  ]..sort((a, b) => a.date.compareTo(b.date));
+});
+
+/// Los actos publicados de hoy (directo, opiniones e informativos).
 final todayCuaresmaAgendaProvider =
     FutureProvider.autoDispose<List<CalendarEvent>>((ref) async {
   ref.watch(calendarEventsEpochProvider);

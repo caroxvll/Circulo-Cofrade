@@ -261,15 +261,35 @@ String formatEventClockTime(DateTime dateTime) {
   return '$hours:$minutes';
 }
 
-/// ¿El live admite avisos ahora? (alineado con SQL can_post_event_live_update).
+/// Las opiniones siguen abiertas estos días tras el último día del acto.
+const eventOpinionsGraceDays = 2;
+
+/// Hasta cuándo se puede opinar (fin del día tras [eventOpinionsGraceDays]).
+DateTime eventOpinionsClosesAt(CalendarEvent event) {
+  final last = eventSpanEndDay(event) ?? calendarDay(event.date);
+  return addCalendarDaysLocal(last, eventOpinionsGraceDays + 1);
+}
+
+DateTime addCalendarDaysLocal(DateTime day, int days) =>
+    DateTime(day.year, day.month, day.day + days);
+
+/// ¿El hilo admite mensajes ahora? (alineado con SQL can_post_event_live_update).
+/// Directo: dentro de su horario. Opiniones: desde que empieza hasta
+/// [eventOpinionsGraceDays] días después. Informativos: nunca.
 bool eventLiveAllowsPosting(CalendarEvent event, {DateTime? now}) {
   if (!event.isPublished) return false;
+  if (event.type.engagement == EventEngagement.info) return false;
   switch (event.liveForceState) {
     case EventLiveForceState.closed:
       return false;
     case EventLiveForceState.open:
       return true;
     case EventLiveForceState.auto:
+      if (event.type.isOpinionThread) {
+        final clock = now ?? DateTime.now();
+        final start = eventStartDateTime(event) ?? calendarDay(event.date);
+        return !clock.isBefore(start) && clock.isBefore(eventOpinionsClosesAt(event));
+      }
       final timing = calendarEventTiming(event, now: now);
       return timing?.kind == CalendarEventTimingKind.inProgress;
   }

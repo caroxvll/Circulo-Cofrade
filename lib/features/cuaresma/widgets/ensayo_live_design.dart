@@ -1074,8 +1074,9 @@ class EnsayoLiveClosedBar extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${event == null ? 'Acto finalizado' : liveActCopy(event!.type).finished}. '
-                  'Ya no se pueden publicar avisos.',
+                  event == null
+                      ? 'Acto finalizado. Ya no se pueden publicar avisos.'
+                      : liveActCopy(event!.type).closedMessage,
                   style: TopicDetailTypography.meta(
                     color: AppColors.textSecondary,
                   ),
@@ -1098,11 +1099,16 @@ class EnsayoLiveWaitingBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final time = event.time?.trim();
     final endTime = ensayoLiveEndTimeLabel(event);
-    final message = time != null && time.isNotEmpty
-        ? endTime != null
-            ? 'Podrás publicar avisos de $time a $endTime (cuando empiece).'
-            : 'Podrás publicar avisos cuando empiece ${liveActCopy(event.type).the} (a las $time).'
-        : 'Podrás publicar avisos cuando empiece ${liveActCopy(event.type).the}.';
+    final copy = liveActCopy(event.type);
+    final message = copy.opinions
+        ? (time != null && time.isNotEmpty
+            ? 'Podrás opinar cuando empiece ${copy.the} (a las $time).'
+            : copy.waitingTip)
+        : time != null && time.isNotEmpty
+            ? endTime != null
+                ? 'Podrás publicar avisos de $time a $endTime (cuando empiece).'
+                : 'Podrás publicar avisos cuando empiece ${copy.the} (a las $time).'
+            : 'Podrás publicar avisos cuando empiece ${copy.the}.';
 
     return Material(
       color: AppColors.backgroundElevated,
@@ -1141,11 +1147,12 @@ class EnsayoLiveEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timing = calendarEventTiming(event);
-    final isFinished = ensayoStatusLabel(event) == 'Finalizado';
-    final isLive = timing?.kind == CalendarEventTimingKind.inProgress;
-    final isWaiting = !isLive && !isFinished;
     final copy = liveActCopy(event.type);
+    // En opiniones se puede escribir aunque el acto ya haya terminado.
+    final canWrite = ensayoLiveAllowsPosting(event);
+    final isFinished = !canWrite && ensayoStatusLabel(event) == 'Finalizado';
+    final isLive = canWrite;
+    final isWaiting = !isLive && !isFinished;
 
     final title = isFinished
         ? 'Sin avisos registrados'
@@ -1156,7 +1163,7 @@ class EnsayoLiveEmptyState extends StatelessWidget {
     final subtitle = isFinished
         ? copy.alreadyEnded
         : isWaiting
-            ? 'Los avisos se habilitan cuando empiece ${copy.the}.'
+            ? copy.waitingTip
             : copy.liveTip;
 
     return Padding(
@@ -1274,15 +1281,16 @@ String ensayoLiveFeedSubtitle({
   required CalendarEvent event,
   required int updateCount,
 }) {
+  final copy = liveActCopy(event.type);
   if (updateCount == 0) {
     if (!ensayoLiveAllowsPosting(event)) {
-      return 'Se activará cuando empiece ${liveActCopy(event.type).the}';
+      return copy.opinions
+          ? 'Se abrirá cuando empiece ${copy.the}'
+          : 'Se activará cuando empiece ${copy.the}';
     }
-    return 'Feed comunitario en tiempo real';
+    return copy.opinions ? 'Abierto a opiniones' : 'Feed comunitario en tiempo real';
   }
-  return updateCount == 1
-      ? '1 aviso · más reciente arriba'
-      : '$updateCount avisos · más reciente arriba';
+  return '$updateCount ${copy.itemNoun(updateCount)} · más reciente arriba';
 }
 
 bool ensayoLiveAllowsPosting(CalendarEvent event, {DateTime? now}) {
@@ -1292,6 +1300,7 @@ bool ensayoLiveAllowsPosting(CalendarEvent event, {DateTime? now}) {
 String ensayoLiveComposeHint(CalendarEvent event) {
   final timing = calendarEventTiming(event);
   final copy = liveActCopy(event.type);
+  if (copy.opinions) return copy.composeHint;
   if (ensayoStatusLabel(event) == 'Finalizado') {
     return copy.finished;
   }

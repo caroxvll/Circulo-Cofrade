@@ -159,13 +159,18 @@ class _WebGetAppBannerState extends ConsumerState<WebGetAppBanner> {
                     ),
                     child: Text(isIos ? 'App Store' : 'Google Play'),
                   ),
-                  IconButton(
-                    onPressed: _dismiss,
-                    tooltip: 'Ahora no',
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: AppColors.textMuted,
+                  // Sin `tooltip`: esta tarjeta va en MaterialApp.builder, por
+                  // encima del Navigator, y ahí no hay Overlay (rompía la app).
+                  Semantics(
+                    button: true,
+                    label: 'Ahora no',
+                    child: IconButton(
+                      onPressed: _dismiss,
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ),
                 ],

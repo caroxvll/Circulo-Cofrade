@@ -182,31 +182,46 @@ enum EventType {
     EventType.evento => 'Evento',
   };
 
-  /// Actos con hilo de avisos en directo (y banda en Para ti mientras duran):
-  /// ensayos y citas de Cuaresma, y también procesiones, glorias, triduos,
-  /// quinarios, besamanos y besapiés.
-  bool get opensCuaresmaLive => switch (this) {
+  /// Qué se puede hacer dentro del acto (igual que en SQL
+  /// can_post_event_live_update · supabase/event_live_engagement.sql):
+  ///   · live: avisos en directo mientras ocurre («¿por dónde va?»).
+  ///   · opinions: opiniones durante el acto y unos días después.
+  ///   · info: solo la ficha (fecha, hora, lugar), sin comentarios.
+  EventEngagement get engagement => switch (this) {
     EventType.ensayo ||
+    EventType.traslado ||
+    EventType.viaCrucis ||
+    EventType.viaCrucisConsejo ||
     EventType.procesion ||
-    EventType.gloria ||
-    EventType.triduo ||
-    EventType.quinario ||
+    EventType.gloria => EventEngagement.live,
+    EventType.concierto ||
+    EventType.pregon ||
     EventType.besamanos ||
     EventType.besapies ||
-    EventType.traslado ||
+    EventType.quinario ||
+    EventType.triduo => EventEngagement.opinions,
+    EventType.culto ||
+    EventType.iguala ||
     EventType.muda ||
-    EventType.desarma ||
     EventType.retranqueo ||
-    EventType.viaCrucis ||
-    EventType.viaCrucisConsejo => true,
-    _ => false,
+    EventType.desarma ||
+    EventType.evento => EventEngagement.info,
   };
+
+  /// Tiene hilo propio (directo u opiniones). Los informativos no.
+  bool get opensCuaresmaLive => engagement != EventEngagement.info;
+
+  /// Hilo de opiniones (no de avisos de recorrido).
+  bool get isOpinionThread => engagement == EventEngagement.opinions;
 
   /// Cualquier acto puede ocupar varios días seguidos (span_until): besamanos,
   /// quinarios, triduos, novenas… Igual que `allowsDateSpan` en la web de admin.
   /// Se deja como getter por si algún tipo hubiera que excluirlo en el futuro.
   bool get allowsDateSpan => true;
 }
+
+/// Qué se puede hacer dentro de un acto (ver [EventType.engagement]).
+enum EventEngagement { live, opinions, info }
 
 enum CalendarEventStatus { published, pendingReview, rejected }
 

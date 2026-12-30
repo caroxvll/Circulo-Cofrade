@@ -1,3 +1,6 @@
+-- ⚠️ SUSTITUIDO por event_live_engagement.sql (directo / opiniones / informativo).
+-- Si ejecutas este, ejecuta después aquel.
+--
 -- Directo para procesiones, glorias, triduos, quinarios, besamanos y besapiés
 -- (además de ensayos, traslados, mudas…), también en los actos de VARIOS DÍAS.
 --

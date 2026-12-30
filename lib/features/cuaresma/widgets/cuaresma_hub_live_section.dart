@@ -8,6 +8,7 @@ import '../../../core/widgets/event_type_icon.dart';
 import '../../../shared/models/calendar_event.dart';
 import '../../calendar/calendar_provider.dart';
 import '../../calendar/utils/calendar_event_utils.dart';
+import '../../calendar/widgets/event_detail_sheet.dart';
 import '../../forums/topic_detail_typography.dart';
 import '../cuaresma_ensayos_provider.dart';
 import '../utils/ensayos_day_groups.dart';
@@ -253,6 +254,15 @@ class CuaresmaHubLiveSection extends ConsumerWidget {
                 initiallyExpanded: finishedToday.length <= 3,
               ),
             ],
+            // Lo que viene: así el espacio tiene vida aunque hoy no haya nada.
+            _CuaresmaUpcomingSection(
+              onTap: (event) => showEventDetailSheet(
+                context,
+                ref,
+                event: event,
+                focusedMonth: DateTime(event.date.year, event.date.month),
+              ),
+            ),
           ],
         );
       },
@@ -367,7 +377,9 @@ class _CuaresmaFeaturedLiveCard extends ConsumerWidget {
                         if (onOpen != null) ...[
                           const SizedBox(width: 8),
                           CuaresmaHubPrimaryPillButton(
-                            label: 'Seguir recorrido',
+                            label: event.type.isOpinionThread
+                                ? 'Opinar'
+                                : 'Seguir recorrido',
                             compact: true,
                             onPressed: onOpen!,
                           ),
@@ -401,6 +413,204 @@ class _CuaresmaFeaturedLiveCard extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// «Próximos días»: los actos de la semana que viene, agrupados por día, con
+/// una etiqueta de qué se podrá hacer en cada uno (directo, opiniones o info).
+class _CuaresmaUpcomingSection extends ConsumerWidget {
+  const _CuaresmaUpcomingSection({required this.onTap});
+
+  final ValueChanged<CalendarEvent> onTap;
+
+  static const _weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  static const _months = [
+    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+    'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+  ];
+
+  String _dayTitle(DateTime day, DateTime today) {
+    final diff = DateTime(day.year, day.month, day.day).difference(today).inDays;
+    final base = '${_weekdays[day.weekday - 1]} ${day.day} de ${_months[day.month - 1]}';
+    return (diff == 1 ? 'Mañana · $base' : base).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final events = ref.watch(upcomingCuaresmaAgendaProvider).asData?.value ?? const [];
+    if (events.isEmpty) return const SizedBox.shrink();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final byDay = <DateTime, List<CalendarEvent>>{};
+    for (final event in events) {
+      final day = DateTime(event.date.year, event.date.month, event.date.day);
+      byDay.putIfAbsent(day, () => []).add(event);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: CuaresmaHubElevatedCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'PRÓXIMOS DÍAS',
+              style: TopicDetailTypography.meta(
+                color: AppColors.burgundy,
+                fontWeight: FontWeight.w800,
+              ).copyWith(fontSize: 10, letterSpacing: 1),
+            ),
+            for (final entry in byDay.entries) ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    _dayTitle(entry.key, today),
+                    style: TopicDetailTypography.meta(
+                      color: AppColors.goldDark,
+                      fontWeight: FontWeight.w800,
+                    ).copyWith(fontSize: 10.5, letterSpacing: 0.9),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      height: 1,
+                      color: AppColors.gold.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              for (final event in entry.value)
+                _UpcomingRow(event: event, onTap: () => onTap(event)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpcomingRow extends ConsumerWidget {
+  const _UpcomingRow({required this.event, required this.onTap});
+
+  final CalendarEvent event;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final logos = ref.watch(organizerLogosMapProvider).asData?.value;
+    final shieldUrl = resolvedOrganizerShieldUrl(logos, event);
+    final organizer = event.organizerLabel?.trim();
+    final name = (organizer != null && organizer.isNotEmpty) ? organizer : event.title;
+    final time = event.time?.trim();
+    // Qué se podrá hacer dentro, en palabras (los informativos no dicen nada).
+    final hint = switch (event.type.engagement) {
+      EventEngagement.live => (Icons.place_outlined, 'Recorrido en directo', AppColors.liveGreen),
+      EventEngagement.opinions => (Icons.chat_bubble_outline_rounded, 'Podrás opinar', AppColors.burgundy),
+      EventEngagement.info => null,
+    };
+    final typeLabel = event.type.cellLabel;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Hora, como en las tarjetas del calendario: «12:00 h».
+            SizedBox(
+              width: 54,
+              child: time != null && time.isNotEmpty
+                  ? Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: time,
+                            style: TopicDetailTypography.body().copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: AppColors.burgundyDark,
+                              height: 1,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' h',
+                            style: TopicDetailTypography.meta(
+                              color: AppColors.goldDark,
+                              fontWeight: FontWeight.w600,
+                            ).copyWith(fontSize: 10.5),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Text(
+                      'Todo el día',
+                      style: TopicDetailTypography.meta(color: AppColors.textMuted)
+                          .copyWith(fontSize: 10.5),
+                    ),
+            ),
+            EventTypeIcon(type: event.type, size: 32, customIconUrl: shieldUrl),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TopicDetailTypography.body().copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Text(
+                        typeLabel,
+                        style: TopicDetailTypography.meta(color: AppColors.textSecondary)
+                            .copyWith(fontSize: 11.5),
+                      ),
+                      if (hint != null) ...[
+                        Text(
+                          '  ·  ',
+                          style: TopicDetailTypography.meta(color: AppColors.textMuted)
+                              .copyWith(fontSize: 11.5),
+                        ),
+                        Icon(hint.$1, size: 12, color: hint.$3),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            hint.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TopicDetailTypography.meta(
+                              color: hint.$3,
+                              fontWeight: FontWeight.w600,
+                            ).copyWith(fontSize: 11.5),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: AppColors.textMuted.withValues(alpha: 0.7),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -442,7 +652,7 @@ class _CuaresmaNoLiveHint extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Hoy no hay ensayos, igualás ni conciertos. Cuando salgan, aparecerán aquí.',
+                  'Hoy no hay citas en el calendario. Mira debajo lo que viene en los próximos días.',
                   style: TopicDetailTypography.meta(
                     color: AppColors.textSecondary,
                   ).copyWith(fontSize: 12.5, height: 1.3),

@@ -34,10 +34,24 @@ void main() {
     expect(w?.ensayoSplit, isTrue);
   });
 
-  test('textos del directo según el acto', () {
+  test('textos del hilo según el acto', () {
     expect(liveActCopy(EventType.procesion).composeHint, '¿Por dónde va ahora la procesión?');
-    expect(liveActCopy(EventType.besamanos).composeHint, '¿Cómo está el besamanos? Ambiente, colas…');
+    expect(liveActCopy(EventType.procesion).threadTitle, 'Avisos en directo');
+    expect(liveActCopy(EventType.besamanos).composeHint, '¿Qué te ha parecido el besamanos?');
+    expect(liveActCopy(EventType.concierto).threadTitle, 'Opiniones');
     expect(liveActCopy(EventType.procesion).finished, 'Procesión finalizada');
     expect(liveActCopy(EventType.triduo).finished, 'Triduo finalizado');
+  });
+
+  test('cada acto tiene su modo', () {
+    expect(EventType.ensayo.engagement, EventEngagement.live);
+    expect(EventType.traslado.engagement, EventEngagement.live);
+    expect(EventType.concierto.engagement, EventEngagement.opinions);
+    expect(EventType.besamanos.engagement, EventEngagement.opinions);
+    expect(EventType.iguala.engagement, EventEngagement.info);
+    expect(EventType.culto.engagement, EventEngagement.info);
+    expect(EventType.muda.engagement, EventEngagement.info);
+    expect(EventType.iguala.opensCuaresmaLive, isFalse);
+    expect(EventType.concierto.opensCuaresmaLive, isTrue);
   });
 }
