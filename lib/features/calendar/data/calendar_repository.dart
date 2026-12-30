@@ -148,7 +148,7 @@ class CalendarRepository {
       return null;
     }
 
-    final row = await _client!
+    final row = await _client
         .from('calendar_events')
         .select('*, profiles!created_by(handle, display_name)')
         .eq('id', eventId)
@@ -180,7 +180,7 @@ class CalendarRepository {
           .where((e) => eventOverlapsRange(e, start, end))
           .toList();
     }
-    final rows = await _client!
+    final rows = await _client
         .from('calendar_events')
         .select('*, profiles!created_by(handle, display_name)')
         .inFilter('status', const ['published', 'pending_review'])
@@ -215,7 +215,7 @@ class CalendarRepository {
             e.location ?? '',
       ]);
     }
-    var query = _client!
+    var query = _client
         .from('calendar_events')
         .select('id, location')
         .neq('location', '')
@@ -254,7 +254,7 @@ class CalendarRepository {
         .order('starts_at', ascending: true);
     var continued = const <dynamic>[];
     try {
-      continued = await _client!
+      continued = await _client
           .from('calendar_events')
           .select(select)
           .eq('status', 'published')
@@ -322,7 +322,7 @@ class CalendarRepository {
     if (_client == null) throw CalendarRemoteUnavailableException();
 
     final hermandadId = hermandadTopicId?.trim();
-    final row = await _client!
+    final row = await _client
         .from('calendar_events')
         .insert({
           'title': title,
@@ -338,7 +338,7 @@ class CalendarRepository {
               (hermandadId == null || hermandadId.isEmpty) ? null : hermandadId,
           'custom_icon_url': customIconUrl ?? '',
           'cover_image_url': coverImageUrl ?? '',
-          if (coverImageCredit != null) 'cover_image_credit': coverImageCredit,
+          'cover_image_credit': ?coverImageCredit,
           'admission_label': _admissionOrNull(admissionLabel),
           'time_slots': _slotsPayload(timeSlots),
           'created_by': userId,
@@ -417,7 +417,7 @@ class CalendarRepository {
       payload['span_until'] = _calendarDate(spanUntil);
     }
 
-    final row = await _client!
+    final row = await _client
         .from('calendar_events')
         .update(payload)
         .eq('id', eventId)
@@ -433,7 +433,7 @@ class CalendarRepository {
   }) async {
     if (_client == null) throw CalendarRemoteUnavailableException();
     try {
-      await _client!.rpc(
+      await _client.rpc(
         'admin_set_event_live_force_state',
         params: {
           'p_event_id': eventId,
@@ -442,7 +442,7 @@ class CalendarRepository {
       );
     } catch (_) {
       // Fallback si aún no está el RPC: update directo (RLS staff).
-      await _client!
+      await _client
           .from('calendar_events')
           .update({
             'live_force_state': state.dbValue,
@@ -455,7 +455,7 @@ class CalendarRepository {
   Future<void> deleteEvent(String eventId) async {
     if (_client == null) throw CalendarRemoteUnavailableException();
 
-    final deleted = await _client!
+    final deleted = await _client
         .from('calendar_events')
         .delete()
         .eq('id', eventId)
@@ -474,7 +474,7 @@ class CalendarRepository {
       return null;
     }
 
-    final row = await _client!
+    final row = await _client
         .from('calendar_events')
         .select('*, profiles!created_by(handle, display_name)')
         .eq('id', eventId)
@@ -498,7 +498,7 @@ class CalendarRepository {
     final fileName = '${DateTime.now().millisecondsSinceEpoch}.$safeExtension';
     final path = '$userId/$fileName';
 
-    await _client!.storage
+    await _client.storage
         .from(_eventIconsBucket)
         .uploadBinary(
           path,
@@ -506,7 +506,7 @@ class CalendarRepository {
           fileOptions: FileOptions(upsert: true, contentType: contentType),
         );
 
-    final publicUrl = _client!.storage
+    final publicUrl = _client.storage
         .from(_eventIconsBucket)
         .getPublicUrl(path);
     return '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
@@ -528,7 +528,7 @@ class CalendarRepository {
     final fileName = '$hash.$safeExtension';
     final path = '$userId/$fileName';
 
-    await _client!.storage
+    await _client.storage
         .from(_eventCoversBucket)
         .uploadBinary(
           path,
@@ -536,7 +536,7 @@ class CalendarRepository {
           fileOptions: FileOptions(upsert: true, contentType: contentType),
         );
 
-    final publicUrl = _client!.storage
+    final publicUrl = _client.storage
         .from(_eventCoversBucket)
         .getPublicUrl(path);
     return '$publicUrl?v=${hash.substring(0, 12)}';
@@ -549,7 +549,7 @@ class CalendarRepository {
       return _reusableCoversFromEvents(mockCalendarEvents, limit: limit);
     }
 
-    final rows = await _client!
+    final rows = await _client
         .from('calendar_events')
         .select(
           'title, organizer_label, cover_image_url, cover_image_credit, updated_at, created_at',
@@ -605,7 +605,7 @@ class CalendarRepository {
     }
 
     final pattern = '%$query%';
-    var request = _client!
+    var request = _client
         .from('calendar_events')
         .select('*, profiles!created_by(handle, display_name)')
         .or(
@@ -655,7 +655,7 @@ class CalendarRepository {
       return null;
     }
 
-    final row = await _client!
+    final row = await _client
         .from('organizer_logos')
         .select('logo_url')
         .eq('organizer_key', key)
@@ -716,7 +716,7 @@ class CalendarRepository {
 
     if (_client != null) {
       try {
-        final rows = await _client!
+        final rows = await _client
             .from('forum_topics')
             .select('id, title, icon_image_url')
             .eq('forum_id', 'hermandades')
@@ -751,7 +751,7 @@ class CalendarRepository {
     if (_client == null) return const {};
 
     try {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_topics')
           .select('id, title, icon_image_url')
           .eq('forum_id', 'hermandades')
@@ -779,7 +779,7 @@ class CalendarRepository {
       }
       if (result.isNotEmpty) {
         try {
-          final overlayRows = await _client!
+          final overlayRows = await _client
               .from('organizer_logos')
               .select('organizer_key, display_label, logo_url')
               .inFilter('organizer_key', result.keys.toList());
@@ -840,7 +840,7 @@ class CalendarRepository {
       return;
     }
 
-    await _client!.from('organizer_logos').upsert({
+    await _client.from('organizer_logos').upsert({
       'organizer_key': key,
       'display_label': label,
       'logo_url': url,
@@ -886,7 +886,7 @@ class CalendarRepository {
         : await _fetchOrganizerLogoUrl(key);
 
     Future<void> upsertLibraryRow(String organizerKey) async {
-      await _client!.from('organizer_logos').upsert({
+      await _client.from('organizer_logos').upsert({
         'organizer_key': organizerKey,
         'display_label': label,
         'logo_url': resolvedLogo,
@@ -904,7 +904,7 @@ class CalendarRepository {
     if (topicId != null && topicId.isNotEmpty) {
       if (resolvedLogo.isNotEmpty && url != null && url.isNotEmpty) {
         try {
-          await _client!.rpc(
+          await _client.rpc(
             'update_hermandad_board_images',
             params: {
               'p_topic_id': topicId,
@@ -951,7 +951,7 @@ class CalendarRepository {
     if (boardNameUpdated &&
         renamedKey.length >= 2 &&
         renamedKey != key) {
-      await _client!
+      await _client
           .from('organizer_logos')
           .delete()
           .eq('organizer_key', key);
@@ -981,13 +981,13 @@ class CalendarRepository {
     if (next.length < 3) return false;
     if (next == current) return true;
 
-    await _client!
+    await _client
         .from('forum_topics')
         .update({'title': next})
         .eq('id', topicId)
         .eq('forum_id', 'hermandades');
 
-    final after = await _client!
+    final after = await _client
         .from('forum_topics')
         .select('title')
         .eq('id', topicId)
@@ -1003,7 +1003,7 @@ class CalendarRepository {
       return '';
     }
 
-    final row = await _client!
+    final row = await _client
         .from('organizer_logos')
         .select('logo_url')
         .eq('organizer_key', organizerKey)
@@ -1036,7 +1036,7 @@ class CalendarRepository {
     if (_client == null) return 0;
 
     for (final eventId in eventIds) {
-      await _client!.from('calendar_events').update(payload).eq('id', eventId);
+      await _client.from('calendar_events').update(payload).eq('id', eventId);
     }
     return eventIds.length;
   }
@@ -1064,7 +1064,7 @@ class CalendarRepository {
     if (_client == null) return 0;
 
     for (final eventId in eventIds) {
-      await _client!.from('calendar_events').update(payload).eq('id', eventId);
+      await _client.from('calendar_events').update(payload).eq('id', eventId);
     }
     return eventIds.length;
   }
@@ -1077,7 +1077,7 @@ class CalendarRepository {
     if (_client == null) return const [];
 
     final topicId = hermandadTopicId?.trim();
-    final rows = await _client!
+    final rows = await _client
         .from('calendar_events')
         .select('id, organizer_label, created_by, hermandad_topic_id');
 
@@ -1112,7 +1112,7 @@ class CalendarRepository {
       return;
     }
 
-    await _client!.from('organizer_logos').delete().eq('organizer_key', key);
+    await _client.from('organizer_logos').delete().eq('organizer_key', key);
   }
 
   Future<List<OrganizerLogo>> searchOrganizerLogos(
@@ -1149,7 +1149,7 @@ class CalendarRepository {
         )
         .toList();
 
-    final builder = _client!.from('organizer_logos').select(
+    final builder = _client.from('organizer_logos').select(
       'organizer_key, display_label, logo_url',
     );
 
@@ -1279,7 +1279,7 @@ class CalendarRepository {
     required String viewerId,
   }) async {
     if (_client == null) return null;
-    final result = await _client!.rpc(
+    final result = await _client.rpc(
       'increment_calendar_event_view',
       params: {'p_event_id': eventId, 'p_viewer_id': viewerId},
     );

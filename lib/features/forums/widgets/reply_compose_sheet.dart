@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/errors/report_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/image_upload_compress.dart';
@@ -449,7 +450,8 @@ class _ReplyComposeSheetState extends ConsumerState<_ReplyComposeSheet> {
         () => _error =
             'No se pudo crear el evento de calendario. La publicación se ha revertido.',
       );
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'reply_compose_sheet');
       setState(
         () => _error = isDraft
             ? 'No se pudo guardar el borrador. ¿Ejecutaste hermandad_scheduled_posts_drafts.sql?'

@@ -13,7 +13,7 @@ class FollowsRepository {
   Future<Set<String>> fetchFollowedHashtags(String userId) async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('follows')
         .select('target_id')
         .eq('follower_id', userId)
@@ -30,7 +30,7 @@ class FollowsRepository {
   }) async {
     if (_client == null) return false;
 
-    final row = await _client!
+    final row = await _client
         .from('follows')
         .select('id')
         .eq('follower_id', userId)
@@ -51,13 +51,13 @@ class FollowsRepository {
     }
 
     if (follow) {
-      await _client!.from('follows').upsert({
+      await _client.from('follows').upsert({
         'follower_id': userId,
         'target_type': 'hashtag',
         'target_id': hashtag,
       });
     } else {
-      await _client!
+      await _client
           .from('follows')
           .delete()
           .eq('follower_id', userId)
@@ -69,7 +69,7 @@ class FollowsRepository {
   Future<Set<String>> fetchFollowedProfiles(String userId) async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('follows')
         .select('target_id')
         .eq('follower_id', userId)
@@ -83,7 +83,7 @@ class FollowsRepository {
     if (_client == null) return {};
 
     try {
-      final rows = await _client!
+      final rows = await _client
           .from('follow_requests')
           .select('target_id')
           .eq('requester_id', userId)
@@ -102,7 +102,7 @@ class FollowsRepository {
       throw const FollowsUnavailableException();
     }
 
-    await _client!.from('follow_requests').upsert(
+    await _client.from('follow_requests').upsert(
       {
         'requester_id': userId,
         'target_id': profileId,
@@ -121,7 +121,7 @@ class FollowsRepository {
       throw const FollowsUnavailableException();
     }
 
-    await _client!
+    await _client
         .from('follow_requests')
         .delete()
         .eq('requester_id', userId)
@@ -134,7 +134,7 @@ class FollowsRepository {
       throw const FollowsUnavailableException();
     }
 
-    await _client!.rpc(
+    await _client.rpc(
       'accept_follow_request',
       params: {'p_request_id': requestId},
     );
@@ -145,7 +145,7 @@ class FollowsRepository {
       throw const FollowsUnavailableException();
     }
 
-    await _client!.rpc(
+    await _client.rpc(
       'reject_follow_request',
       params: {'p_request_id': requestId},
     );
@@ -155,7 +155,7 @@ class FollowsRepository {
   Future<List<String>> fetchFollowerProfileIds(String profileId) async {
     if (_client == null) return const [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('follows')
         .select('follower_id, created_at')
         .eq('target_type', 'profile')
@@ -171,7 +171,7 @@ class FollowsRepository {
   }) async {
     if (_client == null) return false;
 
-    final row = await _client!
+    final row = await _client
         .from('follows')
         .select('id')
         .eq('follower_id', userId)
@@ -192,13 +192,13 @@ class FollowsRepository {
     }
 
     if (follow) {
-      await _client!.from('follows').upsert({
+      await _client.from('follows').upsert({
         'follower_id': userId,
         'target_type': 'profile',
         'target_id': profileId,
       });
     } else {
-      await _client!
+      await _client
           .from('follows')
           .delete()
           .eq('follower_id', userId)
@@ -210,7 +210,7 @@ class FollowsRepository {
   Future<Set<String>> fetchFollowedTopics(String userId) async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('follows')
         .select('target_id')
         .eq('follower_id', userId)
@@ -225,7 +225,7 @@ class FollowsRepository {
   }) async {
     if (_client == null) return false;
 
-    final row = await _client!
+    final row = await _client
         .from('follows')
         .select('id')
         .eq('follower_id', userId)
@@ -242,7 +242,7 @@ class FollowsRepository {
     if (_client == null) return 0;
 
     try {
-      final raw = await _client!.rpc(
+      final raw = await _client.rpc(
         'count_topic_followers',
         params: {'p_topic_id': topicId},
       );
@@ -251,7 +251,7 @@ class FollowsRepository {
       return int.tryParse('$raw') ?? 0;
     } catch (_) {
       // Fallback si el RPC aún no está desplegado.
-      final rows = await _client!
+      final rows = await _client
           .from('follows')
           .select('follower_id')
           .eq('target_type', 'topic')
@@ -266,7 +266,7 @@ class FollowsRepository {
   }) async {
     if (_client == null) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('follows')
         .select('notify_official_categories')
         .eq('follower_id', userId)
@@ -289,7 +289,7 @@ class FollowsRepository {
       throw const FollowsUnavailableException();
     }
 
-    await _client!
+    await _client
         .from('follows')
         .update({'notify_official_categories': notifyOfficialCategories})
         .eq('follower_id', userId)
@@ -303,7 +303,7 @@ class FollowsRepository {
   }) async {
     if (_client == null) return false;
 
-    final row = await _client!
+    final row = await _client
         .from('follows')
         .select('id')
         .eq('follower_id', userId)
@@ -324,13 +324,13 @@ class FollowsRepository {
     }
 
     if (follow) {
-      await _client!.from('follows').upsert({
+      await _client.from('follows').upsert({
         'follower_id': userId,
         'target_type': 'forum',
         'target_id': forumId,
       });
     } else {
-      await _client!
+      await _client
           .from('follows')
           .delete()
           .eq('follower_id', userId)
@@ -358,9 +358,9 @@ class FollowsRepository {
       if (notifyOfficialCategories != null) {
         payload['notify_official_categories'] = notifyOfficialCategories;
       }
-      await _client!.from('follows').upsert(payload);
+      await _client.from('follows').upsert(payload);
     } else {
-      await _client!
+      await _client
           .from('follows')
           .delete()
           .eq('follower_id', userId)
@@ -374,7 +374,7 @@ class FollowsRepository {
   ) async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('follows')
         .select('target_id, created_at, notify_official_categories')
         .eq('follower_id', userId)
@@ -384,7 +384,7 @@ class FollowsRepository {
     if (rows.isEmpty) return [];
 
     final topicIds = rows.map((r) => r['target_id'] as String).toList();
-    final topicRows = await _client!
+    final topicRows = await _client
         .from('forum_topics')
         .select('id, forum_id, title, excerpt, icon_image_url')
         .inFilter('id', topicIds);

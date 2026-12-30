@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/errors/report_error.dart';
 import '../../core/messenger/root_messenger.dart';
 import '../../core/config/firebase_config.dart';
 import '../../core/firebase/firebase_bootstrap.dart';
@@ -200,8 +201,12 @@ class PushMessagingService {
           );
         }
         return await FirebaseMessaging.instance.getToken();
-      } catch (_) {
-        if (!kIsWeb || i == attempts - 1) return null;
+      } catch (error, stack) {
+        if (!kIsWeb || i == attempts - 1) {
+          // Sin token no llegan las notificaciones a este móvil.
+          reportError(error, stack, where: 'push_get_token');
+          return null;
+        }
         await Future<void>.delayed(Duration(milliseconds: 600 * (i + 1)));
       }
     }

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.cofradeo.cofradeo",
+      "sha256_cert_fingerprints": [
+        "D5:E1:A5:FE:4E:7E:05:5A:4F:A1:B8:52:EA:A5:74:B8:FA:64:0B:FB:A8:05:0D:68:ED:D9:C1:D3:00:A0:B6:90"
+      ]
+    }
+  }
+]

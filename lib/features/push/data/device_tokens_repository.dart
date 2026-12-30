@@ -18,7 +18,7 @@ class DeviceTokensRepository {
 
     try {
       // Un token = un usuario (quita el mismo FCM de otras cuentas).
-      await _client!.rpc(
+      await _client.rpc(
         'claim_device_token',
         params: {
           'p_fcm_token': fcmToken,
@@ -30,13 +30,13 @@ class DeviceTokensRepository {
       // Fallback si aún no ejecutaron device_tokens_unique.sql
     }
 
-    await _client!
+    await _client
         .from('device_tokens')
         .delete()
         .eq('user_id', userId)
         .eq('platform', platform);
 
-    await _client!.from('device_tokens').upsert({
+    await _client.from('device_tokens').upsert({
       'user_id': userId,
       'fcm_token': fcmToken,
       'platform': platform,
@@ -50,7 +50,7 @@ class DeviceTokensRepository {
   }) async {
     if (_client == null) return;
 
-    await _client!
+    await _client
         .from('device_tokens')
         .delete()
         .eq('user_id', userId)

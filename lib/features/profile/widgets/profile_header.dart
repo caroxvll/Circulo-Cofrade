@@ -273,7 +273,7 @@ class ProfileHeader extends ConsumerWidget {
                           ),
                         ],
                       ),
-                    if (roleChip != null) roleChip,
+                    ?roleChip,
                     if (profile.isChronicler)
                       const _RoleChip(
                         label: 'Cronista',

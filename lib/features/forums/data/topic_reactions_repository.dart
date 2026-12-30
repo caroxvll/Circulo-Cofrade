@@ -16,7 +16,7 @@ class TopicReactionsRepository {
   }) async {
     if (_client == null) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('forum_topic_likes')
         .select('reaction')
         .eq('user_id', userId)
@@ -30,7 +30,7 @@ class TopicReactionsRepository {
     if (_client == null) return {};
 
     try {
-      final rows = await _client!.rpc(
+      final rows = await _client.rpc(
         'topic_reaction_counts',
         params: {'p_topic_id': topicId},
       );
@@ -43,7 +43,7 @@ class TopicReactionsRepository {
       }
       return result;
     } catch (_) {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_topic_likes')
           .select('reaction')
           .eq('topic_id', topicId);
@@ -60,7 +60,7 @@ class TopicReactionsRepository {
     if (_client == null) return [];
 
     try {
-      final rows = await _client!.rpc(
+      final rows = await _client.rpc(
         'topic_reaction_users',
         params: {'p_topic_id': topicId},
       );
@@ -78,7 +78,7 @@ class TopicReactionsRepository {
         );
       }).toList();
     } catch (_) {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_topic_likes')
           .select(
             'user_id, reaction, created_at, profiles(handle, display_name, avatar_url)',
@@ -110,7 +110,7 @@ class TopicReactionsRepository {
     if (_client == null) throw const TopicReactionsUnavailableException();
 
     if (reaction == null) {
-      await _client!
+      await _client
           .from('forum_topic_likes')
           .delete()
           .eq('user_id', userId)
@@ -118,7 +118,7 @@ class TopicReactionsRepository {
       return;
     }
 
-    await _client!.from('forum_topic_likes').upsert(
+    await _client.from('forum_topic_likes').upsert(
       {
         'user_id': userId,
         'topic_id': topicId,

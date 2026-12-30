@@ -83,7 +83,7 @@ class PermissionsRepository {
   Future<Set<String>> fetchModeratedForumIds(String userId) async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_moderators')
         .select('forum_id')
         .eq('profile_id', userId);
@@ -94,14 +94,14 @@ class PermissionsRepository {
   Future<Set<String>> fetchAllForumIds() async {
     if (_client == null) return {};
 
-    final rows = await _client!.from('forum_pillars').select('id');
+    final rows = await _client.from('forum_pillars').select('id');
     return {for (final row in rows) row['id'] as String};
   }
 
   Future<Set<String>> fetchHermandadTopicIds(String userId) async {
     if (_client == null) return {};
 
-    final rows = await _client!
+    final rows = await _client
         .from('hermandad_topic_accounts')
         .select('topic_id')
         .eq('profile_id', userId);
@@ -115,7 +115,7 @@ class PermissionsRepository {
   }) async {
     if (_client == null) return false;
 
-    final row = await _client!
+    final row = await _client
         .from('forum_bans')
         .select('banned_until')
         .eq('profile_id', userId)
@@ -131,7 +131,7 @@ class PermissionsRepository {
   Future<List<ForumModeratorAssignment>> fetchAllModeratorAssignments() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_moderators')
         .select(
           'profile_id, forum_id, assigned_at, '
@@ -148,10 +148,10 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    await _client!.from('forum_moderators').upsert({
+    await _client.from('forum_moderators').upsert({
       'profile_id': profileId,
       'forum_id': forumId,
-      'assigned_by': _client!.auth.currentUser?.id,
+      'assigned_by': _client.auth.currentUser?.id,
     });
   }
 
@@ -161,7 +161,7 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_moderators')
         .delete()
         .eq('profile_id', profileId)
@@ -176,11 +176,11 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    await _client!.from('forum_bans').upsert({
+    await _client.from('forum_bans').upsert({
       'profile_id': profileId,
       'forum_id': forumId,
       'reason': reason.trim(),
-      'banned_by': _client!.auth.currentUser?.id,
+      'banned_by': _client.auth.currentUser?.id,
       if (until != null) 'banned_until': until.toUtc().toIso8601String(),
     });
   }
@@ -191,7 +191,7 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_bans')
         .delete()
         .eq('profile_id', profileId)
@@ -204,7 +204,7 @@ class PermissionsRepository {
     final normalized = handle.trim().replaceFirst('@', '').toLowerCase();
     if (normalized.isEmpty) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('profiles')
         .select('id')
         .eq('handle', normalized)
@@ -222,7 +222,7 @@ class PermissionsRepository {
     final normalized = rawQuery.trim().replaceFirst('@', '').toLowerCase();
     if (normalized.length < 2) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('profiles')
         .select('id, handle, display_name, avatar_url, verified')
         .isFilter('suspended_at', null)
@@ -245,7 +245,7 @@ class PermissionsRepository {
   Future<List<HermandadTopicAssignment>> fetchHermandadAssignments() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('hermandad_topic_accounts')
         .select(
           'profile_id, topic_id, created_at, '
@@ -259,7 +259,7 @@ class PermissionsRepository {
   Future<List<({String id, String title})>> fetchHermandadBoardTopics() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_topics')
         .select('id, title')
         .eq('forum_id', 'hermandades')
@@ -277,7 +277,7 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    await _client!.from('hermandad_topic_accounts').upsert({
+    await _client.from('hermandad_topic_accounts').upsert({
       'profile_id': profileId,
       'topic_id': topicId,
     });
@@ -289,7 +289,7 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    await _client!
+    await _client
         .from('hermandad_topic_accounts')
         .delete()
         .eq('profile_id', profileId)
@@ -307,7 +307,7 @@ class PermissionsRepository {
   }) async {
     if (_client == null) throw const PermissionsUnavailableException();
 
-    final response = await _client!.functions.invoke(
+    final response = await _client.functions.invoke(
       'create-hermandad-account',
       body: {
         'email': email.trim(),

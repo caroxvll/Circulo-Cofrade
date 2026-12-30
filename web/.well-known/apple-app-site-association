@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["8ZGSH34C69.com.cofradeo.cofradeo"],
+        "components": [
+          { "/": "/foros/*", "comment": "Temas de foro" },
+          { "/": "/noticias/*", "comment": "Noticias" }
+        ]
+      }
+    ]
+  }
+}

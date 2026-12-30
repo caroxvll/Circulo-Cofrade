@@ -21,8 +21,7 @@ Future<void> openSeasonActEvents(
   if (events.isEmpty || !context.mounted) return;
 
   CalendarEvent? picked = events.length == 1 ? events.first : null;
-  if (picked == null) {
-    picked = await showModalBottomSheet<CalendarEvent>(
+  picked ??= await showModalBottomSheet<CalendarEvent>(
       context: context,
       backgroundColor: AppColors.surface,
       isScrollControlled: true,
@@ -74,7 +73,6 @@ Future<void> openSeasonActEvents(
         ),
       ),
     );
-  }
   if (picked == null || !context.mounted) return;
 
   await showEventDetailSheet(

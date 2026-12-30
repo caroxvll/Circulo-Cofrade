@@ -28,7 +28,7 @@ class EventBookmarksRepository {
     }
 
     try {
-      final rows = await _client!
+      final rows = await _client
           .from('event_bookmarks')
           .select('event_id')
           .eq('user_id', userId);
@@ -60,7 +60,7 @@ class EventBookmarksRepository {
     }
 
     try {
-      final rows = await _client!
+      final rows = await _client
           .from('event_bookmarks')
           .select(
             'created_at, calendar_events!inner(*, profiles!created_by(handle, display_name))',
@@ -81,7 +81,7 @@ class EventBookmarksRepository {
       debugPrint('fetchBookmarkedEvents join failed: $e\n$st');
       // Fallback: cargar eventos por id sin embed (más tolerante).
       try {
-        final rows = await _client!
+        final rows = await _client
             .from('calendar_events')
             .select('*, profiles!created_by(handle, display_name)')
             .inFilter('id', ids.toList())
@@ -110,7 +110,7 @@ class EventBookmarksRepository {
     final previous = await _store.load(userId);
     // Optimista en disco solo tras confirmar remoto; si falla, no dejamos basura.
     try {
-      await _client!.from('event_bookmarks').upsert(
+      await _client.from('event_bookmarks').upsert(
         {
           'user_id': userId,
           'event_id': eventId,
@@ -137,7 +137,7 @@ class EventBookmarksRepository {
 
     final previous = await _store.load(userId);
     try {
-      await _client!
+      await _client
           .from('event_bookmarks')
           .delete()
           .eq('user_id', userId)

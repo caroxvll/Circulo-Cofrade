@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/constants/app_branding.dart';
 import '../auth/auth_provider.dart';
 import '../../shared/models/user_profile.dart';
+import 'handle_suggest.dart';
 import 'profile_provider.dart';
 
 final _handleRegex = RegExp(r'^[a-z0-9_]{3,20}$');
@@ -75,6 +76,10 @@ bool isProfileCompleteForOnboarding({
     emailLocal: emailLocal,
   );
 
+  // Email oculto de Apple: el @ por defecto es un código sin sentido
+  // (@hebnejfidjkis). Aunque el nombre sea bueno, hay que elegir @.
+  if (isApplePrivateRelayEmail(user.email) && genericHandle) return false;
+
   // Basta con que handle o nombre estén claramente personalizados.
   return !genericHandle || !genericDisplay;
 }
@@ -112,8 +117,15 @@ ProfileOnboardingCopy buildProfileOnboardingCopy({
 
   final hints = <String>[];
 
+  final appleHidden = isApplePrivateRelayEmail(user.email);
+
   if (invalidHandle || genericHandle) {
-    if (handle.startsWith('user_')) {
+    if (appleHidden) {
+      hints.add(
+        'Entraste con Apple ocultando tu email, así que tu @ era un código. '
+        'Elige uno para que te reconozcan en foros y menciones.',
+      );
+    } else if (handle.startsWith('user_')) {
       hints.add(
         'Tu @handle es temporal. Elige uno único (3–20 caracteres) para '
         'menciones, búsquedas y tu perfil público.',

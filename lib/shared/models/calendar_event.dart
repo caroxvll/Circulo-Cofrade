@@ -1,4 +1,5 @@
 /// Tipos de actividad en el calendario cofrade.
+library;
 
 /// Paso del misterio en igualá, ensayo, muda…
 enum SeasonPaso {
@@ -181,9 +182,17 @@ enum EventType {
     EventType.evento => 'Evento',
   };
 
-  /// Ensayo y citas de Cuaresma que tienen hilo de avisos en directo.
+  /// Actos con hilo de avisos en directo (y banda en Para ti mientras duran):
+  /// ensayos y citas de Cuaresma, y también procesiones, glorias, triduos,
+  /// quinarios, besamanos y besapiés.
   bool get opensCuaresmaLive => switch (this) {
     EventType.ensayo ||
+    EventType.procesion ||
+    EventType.gloria ||
+    EventType.triduo ||
+    EventType.quinario ||
+    EventType.besamanos ||
+    EventType.besapies ||
     EventType.traslado ||
     EventType.muda ||
     EventType.desarma ||

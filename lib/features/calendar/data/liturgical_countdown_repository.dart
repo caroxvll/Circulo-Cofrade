@@ -13,7 +13,7 @@ class LiturgicalCountdownRepository {
   Future<LiturgicalCountdownSettings?> fetchForYear(int year) async {
     if (_client == null) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('liturgical_countdown_settings')
         .select()
         .eq('year', year)
@@ -26,7 +26,7 @@ class LiturgicalCountdownRepository {
   Future<void> upsert(LiturgicalCountdownSettings settings) async {
     if (_client == null) throw const LiturgicalCountdownUnavailableException();
 
-    await _client!.from('liturgical_countdown_settings').upsert({
+    await _client.from('liturgical_countdown_settings').upsert({
       'year': settings.year,
       'palm_sunday_date': settings.palmSundayOverride != null
           ? _dateOnly(settings.palmSundayOverride!).toIso8601String().split('T').first
@@ -46,7 +46,7 @@ class LiturgicalCountdownRepository {
   Future<void> clearOverrides(int year) async {
     if (_client == null) throw const LiturgicalCountdownUnavailableException();
 
-    await _client!
+    await _client
         .from('liturgical_countdown_settings')
         .update({
           'palm_sunday_date': null,

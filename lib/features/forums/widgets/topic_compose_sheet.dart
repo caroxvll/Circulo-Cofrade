@@ -1,6 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+
+import '../../../core/errors/report_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,7 +24,7 @@ import 'forum_compose_field.dart';
 import 'forum_compose_sheet_header.dart';
 import 'forum_compose_sheet_layout.dart';
 import '../../../core/widgets/image_source_credit.dart';
-import 'hermandad_post_image_picker.dart';
+import 'topic_photos_picker.dart';
 import 'topic_poll_compose_section.dart';
 
 Future<void> showTopicComposeSheet(
@@ -138,8 +138,7 @@ class _TopicComposeSheetState extends ConsumerState<_TopicComposeSheet> {
     TextEditingController(),
     TextEditingController(),
   ];
-  Uint8List? _coverBytes;
-  String? _coverMimeType;
+  List<TopicPhoto> _photos = const [];
   final _coverCreditController = TextEditingController();
   String? _relatedForumId;
   bool _pollEnabled = false;
@@ -197,8 +196,10 @@ class _TopicComposeSheetState extends ConsumerState<_TopicComposeSheet> {
             title: title,
             body: body,
             seasonKey: widget.seasonKey,
-            coverBytes: _coverBytes,
-            coverMimeType: _coverMimeType,
+            photos: [
+              for (final photo in _photos)
+                if (photo.bytes != null) photo.bytes!,
+            ],
             coverImageCredit: sanitizeImageCredit(_coverCreditController.text),
             relatedForumId: _relatedForumId,
             poll: pollCheck.draft,
@@ -240,7 +241,8 @@ class _TopicComposeSheetState extends ConsumerState<_TopicComposeSheet> {
       );
     } on NoticiasStaffRequiredException {
       setState(() => _error = 'Solo la Junta puede publicar noticias.');
-    } catch (e) {
+    } catch (e, stack) {
+      reportError(e, stack, where: 'topic_compose_sheet');
       final message = e.toString().toLowerCase();
       if (message.contains('solo la junta puede publicar noticias')) {
         setState(() => _error = 'Solo la Junta puede publicar noticias.');
@@ -373,21 +375,16 @@ class _TopicComposeSheetState extends ConsumerState<_TopicComposeSheet> {
             ),
           ],
           const SizedBox(height: 16),
-          HermandadPostImagePicker(
+          TopicPhotosPicker(
             enabled: !_submitting,
-            sectionTitle: 'PORTADA',
-            sectionSubtitle: _isNoticias
-                ? 'Opcional · foto o cartel de la noticia'
-                : 'Opcional · cartel, foto…',
-            maxBytes: ForumsRepository.maxTopicCoverBytes,
-            onChanged: ({bytes, mimeType, existingUrl}) {
-              setState(() {
-                _coverBytes = bytes;
-                _coverMimeType = mimeType;
-              });
-            },
+            photos: _photos,
+            maxPhotos: ForumsRepository.maxTopicPhotos,
+            subtitle: _isNoticias
+                ? 'Opcional · fotos o cartel de la noticia. La primera es la portada.'
+                : 'Opcional · cartel, fotos… La primera es la portada.',
+            onChanged: (photos) => setState(() => _photos = photos),
           ),
-          if (_coverBytes != null) ...[
+          if (_photos.isNotEmpty) ...[
             const SizedBox(height: 8),
             ImageSourceCreditField(
               controller: _coverCreditController,

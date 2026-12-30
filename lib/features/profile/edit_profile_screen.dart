@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -17,7 +18,8 @@ import '../moderation/content_visibility.dart';
 import 'data/profile_repository.dart';
 import 'profile_design.dart';
 import 'profile_provider.dart';
-import '../../core/widgets/cofradeo_skeleton.dart';
+import '../../core/widgets/cofradeo_skeleton.dart';
+import '../../core/errors/report_error.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -28,6 +30,7 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _displayNameController = TextEditingController();
+  final _handleController = TextEditingController();
   final _bioController = TextEditingController();
   final _addressController = TextEditingController();
   final _foundedController = TextEditingController();
@@ -40,14 +43,28 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   bool _initialized = false;
   bool _isPrivate = false;
   String? _error;
+  String? _handleError;
   String? _avatarUrl;
   String? _coverImageUrl;
+
+  /// @ guardado (sin «@»), para saber si ha cambiado.
+  String _savedHandle = '';
+
+  /// Las cuentas de hermandad tienen el @ ligado a su tablón: no se cambia aquí.
+  bool _handleLocked = false;
+
+  static final _handleRegex = RegExp(r'^[a-z0-9_]{3,20}$');
 
   @override
   void initState() {
     super.initState();
     _bioController.addListener(() {
       if (mounted) setState(() {});
+    });
+    _handleController.addListener(() {
+      if (!mounted || !_initialized) return;
+      // Recalcula el error y el contador «x/20».
+      setState(() => _handleError = _validateHandle(_handleController.text));
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final user = ref.read(currentUserProvider);
@@ -62,6 +79,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   @override
   void dispose() {
     _displayNameController.dispose();
+    _handleController.dispose();
     _bioController.dispose();
     _addressController.dispose();
     _foundedController.dispose();
@@ -72,6 +90,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   void _initFields(UserProfile profile) {
     if (_initialized) return;
     _displayNameController.text = profile.displayName;
+    _savedHandle = _normalizeHandle(profile.handle);
+    _handleController.text = _savedHandle;
+    _handleLocked = profile.accountType.isBrotherhood;
     _bioController.text = profile.bio;
     _addressController.text = profile.address;
     _foundedController.text = profile.foundedLabel;
@@ -131,7 +152,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       setState(() => _error = 'La imagen es demasiado grande. Prueba con otra.');
     } on ProfileUnavailableException {
       setState(() => _error = 'Configura Supabase y el bucket avatars.');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'edit_profile_screen');
       setState(() => _error = 'No se pudo subir la imagen.');
     } finally {
       if (mounted) setState(() => _uploadingAvatar = false);
@@ -188,7 +210,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       setState(() => _error = 'La portada es demasiado grande. Prueba con otra.');
     } on ProfileUnavailableException {
       setState(() => _error = 'Configura Supabase y el bucket avatars.');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'edit_profile_screen');
       setState(() => _error = 'No se pudo subir la portada.');
     } finally {
       if (mounted) setState(() => _uploadingCover = false);
@@ -210,11 +233,30 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       ref.invalidate(currentUserProfileProvider);
     } on ProfileUnavailableException {
       setState(() => _error = 'Configura Supabase para quitar la portada.');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'edit_profile_screen');
       setState(() => _error = 'No se pudo quitar la portada.');
     } finally {
       if (mounted) setState(() => _uploadingCover = false);
     }
+  }
+
+  String _normalizeHandle(String raw) {
+    var value = raw.trim().toLowerCase();
+    if (value.startsWith('@')) value = value.substring(1);
+    return value;
+  }
+
+  String? _validateHandle(String raw) {
+    final value = _normalizeHandle(raw);
+    if (value.isEmpty) return 'El @ es obligatorio.';
+    if (!_handleRegex.hasMatch(value)) {
+      return '3–20 caracteres: letras sin acentos, números y _.';
+    }
+    if (value.startsWith('user_') && value != _savedHandle) {
+      return 'Elige un @ propio (no empieces por user_).';
+    }
+    return null;
   }
 
   Future<void> _save() async {
@@ -223,10 +265,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     final name = _displayNameController.text.trim();
     final bio = _bioController.text.trim();
+    final handle = _normalizeHandle(_handleController.text);
+    final handleChanged = !_handleLocked && handle != _savedHandle;
 
     if (name.length < 2 || name.length > 40) {
       setState(() => _error = 'El nombre debe tener entre 2 y 40 caracteres.');
       return;
+    }
+    if (handleChanged) {
+      final handleError = _validateHandle(handle);
+      if (handleError != null) {
+        setState(() {
+          _handleError = handleError;
+          _error = handleError;
+        });
+        return;
+      }
     }
     if (bio.length > 160) {
       setState(() => _error = 'La bio no puede superar 160 caracteres.');
@@ -242,6 +296,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       await ref.read(profileRepositoryProvider).updateProfile(
             userId: user.id,
             displayName: name,
+            handle: handleChanged ? handle : null,
             bio: bio,
             address: _addressController.text,
             foundedLabel: _foundedController.text,
@@ -251,9 +306,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       ref.invalidate(currentUserProfileProvider);
       ref.invalidate(privateProfileIdsProvider);
       if (mounted) context.pop();
+    } on PostgrestException catch (e) {
+      final taken = e.code == '23505' || e.message.contains('profiles_handle');
+      setState(() {
+        if (taken) _handleError = 'Ese @ ya lo tiene otra persona.';
+        _error = taken ? 'Ese @ ya lo tiene otra persona. Prueba otro.' : 'No se pudo guardar el perfil.';
+      });
     } on ProfileUnavailableException {
       setState(() => _error = 'Configura Supabase para guardar el perfil.');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'edit_profile_screen');
       setState(() => _error = 'No se pudo guardar el perfil.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -617,6 +679,70 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     ),
                                     _fieldDivider(),
                                     _profileFieldRow(
+                                      icon: Icons.alternate_email_rounded,
+                                      label: _handleLocked
+                                          ? 'Tu @ (cuenta de hermandad)'
+                                          : 'Tu @',
+                                      trailing: _handleLocked
+                                          ? null
+                                          : '${_normalizeHandle(_handleController.text).length}/20',
+                                      field: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          TextField(
+                                            controller: _handleController,
+                                            enabled: !_handleLocked,
+                                            style: _fieldValueStyle,
+                                            maxLength: 21,
+                                            autocorrect: false,
+                                            enableSuggestions: false,
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            decoration: _borderlessField(
+                                              hint: 'tu_nombre',
+                                            ).copyWith(
+                                              prefixText: '@',
+                                              prefixStyle: _fieldValueStyle
+                                                  .copyWith(
+                                                color: AppColors.textMuted,
+                                              ),
+                                            ),
+                                          ),
+                                          if (_handleError != null &&
+                                              !_handleLocked)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 4,
+                                              ),
+                                              child: Text(
+                                                _handleError!,
+                                                style: AppTypography
+                                                    .labelSmall(
+                                                  color: AppColors.accentRed,
+                                                ).copyWith(fontSize: 11),
+                                              ),
+                                            )
+                                          else
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 4,
+                                              ),
+                                              child: Text(
+                                                _handleLocked
+                                                    ? 'Va ligado al tablón oficial: pídelo a la Junta si hay que cambiarlo.'
+                                                    : 'Único en la app. Lo que ya publicaste se actualiza solo.',
+                                                style: AppTypography
+                                                    .labelSmall(
+                                                  color: AppColors.textMuted,
+                                                ).copyWith(fontSize: 11),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    _fieldDivider(),
+                                    _profileFieldRow(
                                       icon: Icons.edit_outlined,
                                       label: 'Bio',
                                       trailing:
@@ -712,14 +838,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                   onChanged: (value) =>
                                       setState(() => _isPrivate = value),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Handle ${profile.handle}',
-                                textAlign: TextAlign.center,
-                                style: AppTypography.labelSmall(
-                                  color: AppColors.textMuted,
-                                ).copyWith(fontSize: 11, height: 1.3),
                               ),
                               if (_error != null) ...[
                                 const SizedBox(height: 8),

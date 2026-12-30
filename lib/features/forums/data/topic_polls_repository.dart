@@ -92,6 +92,33 @@ class TopicPollsRepository {
     );
   }
 
+  /// Edita la encuesta: [options] en el orden final; `id` null = opción nueva.
+  /// Las opciones con votos no se pueden cambiar ni quitar (lo valida el SQL).
+  Future<void> updatePoll({
+    required String pollId,
+    required String question,
+    required List<({String? id, String label})> options,
+  }) async {
+    final client = _client;
+    if (client == null) throw const TopicPollsUnavailableException();
+
+    await client.rpc(
+      'update_topic_poll',
+      params: {
+        'p_poll_id': pollId,
+        'p_question': question.trim(),
+        'p_options': [
+          for (final option in options)
+            if (option.label.trim().isNotEmpty)
+              {
+                if (option.id != null) 'id': option.id,
+                'label': option.label.trim(),
+              },
+        ],
+      },
+    );
+  }
+
   Future<void> vote(String optionId) async {
     final client = _client;
     if (client == null) throw const TopicPollsUnavailableException();

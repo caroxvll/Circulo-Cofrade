@@ -16,7 +16,8 @@ import 'auth_error_messages.dart';
 import 'data/auth_repository.dart';
 import 'pending_auth_redirect.dart';
 import 'auth_layout.dart';
-import 'widgets/auth_email_form.dart';
+import 'widgets/auth_email_form.dart';
+import '../../core/errors/report_error.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key, this.redirect});
@@ -63,7 +64,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       setState(() => _error = friendlyAuthErrorMessage(e));
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'register_screen');
       setState(() => _error = 'No se pudo abrir Google. Inténtalo de nuevo.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -96,7 +98,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       setState(() => _error = friendlyAuthErrorMessage(e));
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'register_screen');
       setState(() => _error = 'No se pudo continuar con Apple.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -130,6 +133,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
 
       final user = response.user;
+
+      // Supabase no da error si el email ya existe (para no revelar cuentas):
+      // devuelve un usuario sin identidades. Lo avisamos claro.
+      if (user != null && (user.identities?.isEmpty ?? false)) {
+        setState(() {
+          _error =
+              'Ya hay una cuenta con este email. Entra con tu contraseña o, si '
+              'la creaste con Google o Apple, usa ese botón. Si no recuerdas '
+              'la contraseña, pulsa «¿Olvidaste tu contraseña?» al entrar.';
+        });
+        return;
+      }
+
       final verified = user?.emailConfirmedAt != null;
 
       if (response.session != null && verified) {
@@ -143,7 +159,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       setState(() => _error = friendlyAuthErrorMessage(e));
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'register_screen');
       setState(() => _error = 'No se pudo crear la cuenta.');
     } finally {
       if (mounted) setState(() => _loading = false);

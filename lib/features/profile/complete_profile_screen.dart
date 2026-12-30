@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/cofradeo_avatar.dart';
 import '../auth/auth_provider.dart';
+import 'handle_suggest.dart';
 import 'profile_onboarding.dart';
 import 'data/profile_repository.dart';
 import 'profile_provider.dart';
@@ -95,12 +96,21 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
     final user = ref.read(currentUserProvider);
     if (profile == null || user == null) return;
 
-    final emailLocal = user.email?.split('@').first ?? '';
+    final rawEmailLocal = user.email?.split('@').first.toLowerCase() ?? '';
+    final emailLocal = emailLocalForProfile(user.email) ?? '';
     var handle = profile.handle.startsWith('@')
         ? profile.handle.substring(1)
         : profile.handle;
-    if (handle.startsWith('user_') && emailLocal.isNotEmpty) {
-      handle = emailLocal;
+    // @ temporal o el código del email oculto de Apple: proponemos uno a
+    // partir del nombre (o del email si es uno normal).
+    final placeholder = handle.startsWith('user_') ||
+        (isApplePrivateRelayEmail(user.email) &&
+            handle.toLowerCase() == rawEmailLocal);
+    if (placeholder) {
+      final fromName = suggestHandleFromName(profile.displayName);
+      handle = fromName.isNotEmpty && fromName != rawEmailLocal
+          ? fromName
+          : emailLocal;
     }
 
     _displayNameController.text = profile.displayName;

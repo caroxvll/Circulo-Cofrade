@@ -180,7 +180,7 @@ class _SectionHeader extends StatelessWidget {
             style: AppTypography.titleLarge().copyWith(fontSize: 15, color: accent),
           ),
         ),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     );
   }

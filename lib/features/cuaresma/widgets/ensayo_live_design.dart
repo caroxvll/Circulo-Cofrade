@@ -13,6 +13,7 @@ import '../../calendar/widgets/calendar_event_image.dart';
 import '../../forums/topic_detail_typography.dart';
 import '../models/event_live_update.dart';
 import '../utils/ensayos_day_groups.dart';
+import '../utils/live_act_copy.dart';
 
 const _ensayoLiveGreen = Color(0xFF2E7D32);
 const _ensayoLiveGreenBg = Color(0x142E7D32);
@@ -63,7 +64,7 @@ class EnsayoLiveSectionHeader extends StatelessWidget {
                 style: TopicDetailTypography.sectionTitle(),
               ),
             ),
-            if (trailing != null) trailing!,
+            ?trailing,
           ],
         ),
         if (subtitle != null) ...[
@@ -1051,7 +1052,9 @@ class _EnsayoLocationAttachedChip extends StatelessWidget {
 }
 
 class EnsayoLiveClosedBar extends StatelessWidget {
-  const EnsayoLiveClosedBar({super.key});
+  const EnsayoLiveClosedBar({super.key, this.event});
+
+  final CalendarEvent? event;
 
   @override
   Widget build(BuildContext context) {
@@ -1071,7 +1074,8 @@ class EnsayoLiveClosedBar extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Ensayo finalizado. Ya no se pueden publicar avisos.',
+                  '${event == null ? 'Acto finalizado' : liveActCopy(event!.type).finished}. '
+                  'Ya no se pueden publicar avisos.',
                   style: TopicDetailTypography.meta(
                     color: AppColors.textSecondary,
                   ),
@@ -1097,8 +1101,8 @@ class EnsayoLiveWaitingBar extends StatelessWidget {
     final message = time != null && time.isNotEmpty
         ? endTime != null
             ? 'Podrás publicar avisos de $time a $endTime (cuando empiece).'
-            : 'Podrás publicar avisos cuando empiece el ensayo (a las $time).'
-        : 'Podrás publicar avisos cuando empiece el ensayo.';
+            : 'Podrás publicar avisos cuando empiece ${liveActCopy(event.type).the} (a las $time).'
+        : 'Podrás publicar avisos cuando empiece ${liveActCopy(event.type).the}.';
 
     return Material(
       color: AppColors.backgroundElevated,
@@ -1141,18 +1145,19 @@ class EnsayoLiveEmptyState extends StatelessWidget {
     final isFinished = ensayoStatusLabel(event) == 'Finalizado';
     final isLive = timing?.kind == CalendarEventTimingKind.inProgress;
     final isWaiting = !isLive && !isFinished;
+    final copy = liveActCopy(event.type);
 
     final title = isFinished
         ? 'Sin avisos registrados'
         : isLive
-            ? 'Sé el primero en situar el ensayo'
+            ? copy.firstPostTitle
             : 'Aún no ha empezado';
 
     final subtitle = isFinished
-        ? 'Este ensayo ya terminó.'
+        ? copy.alreadyEnded
         : isWaiting
-            ? 'Los avisos se habilitan al inicio del ensayo.'
-            : 'Comparte calle, esquina o punto del recorrido.';
+            ? 'Los avisos se habilitan cuando empiece ${copy.the}.'
+            : copy.liveTip;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
@@ -1198,9 +1203,9 @@ class EnsayoLiveEmptyState extends StatelessWidget {
 }
 
 class _LivePulseDot extends StatefulWidget {
-  const _LivePulseDot({this.color = _ensayoLiveGreen});
+  const _LivePulseDot();
 
-  final Color color;
+  final Color color = _ensayoLiveGreen;
 
   @override
   State<_LivePulseDot> createState() => _LivePulseDotState();
@@ -1271,7 +1276,7 @@ String ensayoLiveFeedSubtitle({
 }) {
   if (updateCount == 0) {
     if (!ensayoLiveAllowsPosting(event)) {
-      return 'Se activará al inicio del ensayo';
+      return 'Se activará cuando empiece ${liveActCopy(event.type).the}';
     }
     return 'Feed comunitario en tiempo real';
   }
@@ -1286,13 +1291,14 @@ bool ensayoLiveAllowsPosting(CalendarEvent event, {DateTime? now}) {
 
 String ensayoLiveComposeHint(CalendarEvent event) {
   final timing = calendarEventTiming(event);
+  final copy = liveActCopy(event.type);
   if (ensayoStatusLabel(event) == 'Finalizado') {
-    return 'Ensayo finalizado';
+    return copy.finished;
   }
   if (timing?.kind == CalendarEventTimingKind.scheduled) {
-    return 'Calle, esquina o punto del recorrido…';
+    return copy.scheduledHint;
   }
-  return '¿Dónde va ahora el ensayo?';
+  return copy.composeHint;
 }
 
 class _EnsayoComposeIconButton extends StatelessWidget {

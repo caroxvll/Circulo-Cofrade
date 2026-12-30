@@ -38,7 +38,7 @@ class SearchRepository {
 
     final pattern = '%$query%';
 
-    final topicRows = await _client!
+    final topicRows = await _client
         .from('forum_topics')
         .select('*, $_profileAuthorSelect')
         .eq('status', 'published')
@@ -52,7 +52,7 @@ class SearchRepository {
 
     final extraTopicRows = extraIds.isEmpty
         ? <Map<String, dynamic>>[]
-        : await _client!
+        : await _client
               .from('forum_topics')
               .select('*, $_profileAuthorSelect')
               .eq('status', 'published')
@@ -60,7 +60,7 @@ class SearchRepository {
               .order('created_at', ascending: false);
 
     final handleQuery = query.replaceAll('@', '');
-    final profileRows = await _client!
+    final profileRows = await _client
         .from('profiles')
         .select('id, handle, display_name, avatar_url, verified, bio')
         .isFilter('suspended_at', null)

@@ -155,7 +155,7 @@ class TopicFollowButton extends ConsumerWidget {
         );
       }
     } catch (_) {
-      _showFollowError(context);
+      if (context.mounted) _showFollowError(context);
     }
   }
 
@@ -189,7 +189,7 @@ class TopicFollowButton extends ConsumerWidget {
               currentlyFollowing: true,
             );
       } catch (_) {
-        _showFollowError(context);
+        if (context.mounted) _showFollowError(context);
       }
       return;
     }
@@ -214,7 +214,7 @@ class TopicFollowButton extends ConsumerWidget {
         );
       }
     } catch (_) {
-      _showFollowError(context);
+      if (context.mounted) _showFollowError(context);
     }
   }
 

@@ -310,9 +310,12 @@ class _Thumbnail extends StatelessWidget {
               Container(
                 width: double.infinity,
                 color: AppColors.burgundy,
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
                 alignment: Alignment.center,
-                child: Row(
+                // Horas largas (varias franjas) se encogen en vez de salirse.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
@@ -340,6 +343,7 @@ class _Thumbnail extends StatelessWidget {
                       ),
                     ),
                   ],
+                  ),
                 ),
               ),
           ],

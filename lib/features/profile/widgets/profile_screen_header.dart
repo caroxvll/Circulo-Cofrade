@@ -25,7 +25,7 @@ class ProfileScreenHeader extends StatelessWidget {
           ),
         ),
         const CalendarQuickAccessButton(),
-        if (menuButton != null) menuButton!,
+        ?menuButton,
       ],
     );
   }

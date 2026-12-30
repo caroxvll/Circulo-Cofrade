@@ -10,6 +10,7 @@ import 'core/messenger/root_messenger.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/app_update/app_update_gate.dart';
+import 'features/app_update/web_get_app_banner.dart';
 import 'features/auth/auth_navigation.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/pending_auth_redirect.dart';
@@ -87,8 +88,9 @@ class CofradeoApp extends ConsumerWidget {
           FlutterQuillLocalizations.delegate,
         ],
         routerConfig: router,
-        builder: (context, child) =>
-            AppUpdateGate(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => AppUpdateGate(
+          child: WebGetAppBanner(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

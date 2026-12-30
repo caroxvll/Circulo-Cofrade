@@ -9,7 +9,8 @@ import '../../forums/utils/hermandad_board_display.dart';
 import '../../forums/utils/official_post_categories.dart';
 import '../admin_provider.dart';
 import '../data/admin_repository.dart';
-import '../junta_ui.dart';
+import '../junta_ui.dart';
+import '../../../core/errors/report_error.dart';
 
 const _intervals = [15, 30, 60, 120, 360];
 
@@ -123,7 +124,8 @@ class _JuntaXIngestTabState extends ConsumerState<JuntaXIngestTab> {
       _handle.clear();
       setState(() => _topicId = null);
       ref.invalidate(xIngestAccountsProvider);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'junta_x_ingest_tab');
       _snack('No se pudo guardar la cuenta.');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -627,7 +629,8 @@ class _DraftCardState extends ConsumerState<_DraftCard> {
     try {
       await ref.read(adminRepositoryProvider).discardXIngestDraft(widget.draft.id);
       await widget.onDone();
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'junta_x_ingest_tab');
       widget.onSnack('No se pudo descartar.');
     } finally {
       widget.onBusy(false);

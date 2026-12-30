@@ -20,7 +20,7 @@ class HermandadScheduledPostsRepository {
       return const HermandadPendingPosts(drafts: [], scheduled: []);
     }
 
-    final rows = await _client!
+    final rows = await _client
         .from('hermandad_scheduled_posts')
         .select(_select)
         .eq('author_id', authorId)
@@ -52,7 +52,7 @@ class HermandadScheduledPostsRepository {
   }) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    final row = await _client!
+    final row = await _client
         .from('hermandad_scheduled_posts')
         .insert({
           'author_id': authorId,
@@ -82,7 +82,7 @@ class HermandadScheduledPostsRepository {
   }) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    final row = await _client!
+    final row = await _client
         .from('hermandad_scheduled_posts')
         .insert({
           'author_id': authorId,
@@ -109,7 +109,7 @@ class HermandadScheduledPostsRepository {
   }) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    final row = await _client!
+    final row = await _client
         .from('hermandad_scheduled_posts')
         .update({
           'content': content.trim(),
@@ -135,7 +135,7 @@ class HermandadScheduledPostsRepository {
   }) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    final row = await _client!
+    final row = await _client
         .from('hermandad_scheduled_posts')
         .update({
           'content': content.trim(),
@@ -162,7 +162,7 @@ class HermandadScheduledPostsRepository {
   }) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    final row = await _client!
+    final row = await _client
         .from('hermandad_scheduled_posts')
         .update({
           'content': content.trim(),
@@ -183,7 +183,7 @@ class HermandadScheduledPostsRepository {
   Future<void> cancelPending(String id) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    await _client!
+    await _client
         .from('hermandad_scheduled_posts')
         .update({
           'status': 'cancelled',
@@ -196,7 +196,7 @@ class HermandadScheduledPostsRepository {
   Future<void> deleteDraft(String id) async {
     if (_client == null) throw const ForumsRemoteUnavailableException();
 
-    await _client!
+    await _client
         .from('hermandad_scheduled_posts')
         .delete()
         .eq('id', id)
@@ -206,7 +206,7 @@ class HermandadScheduledPostsRepository {
   Future<int> publishDuePosts() async {
     if (_client == null) return 0;
 
-    final result = await _client!.rpc('publish_due_hermandad_scheduled_posts');
+    final result = await _client.rpc('publish_due_hermandad_scheduled_posts');
     if (result is int) return result;
     if (result is num) return result.toInt();
     return 0;

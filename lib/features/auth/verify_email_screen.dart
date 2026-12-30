@@ -9,7 +9,8 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_logo.dart';
 import 'auth_provider.dart';
 import 'auth_error_messages.dart';
-import 'data/auth_repository.dart';
+import 'data/auth_repository.dart';
+import '../../core/errors/report_error.dart';
 
 class VerifyEmailScreen extends ConsumerStatefulWidget {
   const VerifyEmailScreen({super.key, this.email, this.redirect});
@@ -85,7 +86,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       setState(() => _error = friendlyAuthErrorMessage(e));
     } on AuthUnavailableException catch (e) {
       setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'verify_email_screen');
       setState(() => _error = 'No se pudo reenviar el email.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -125,7 +127,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       );
     } on AuthException catch (e) {
       setState(() => _error = friendlyAuthErrorMessage(e));
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'verify_email_screen');
       setState(() => _error = 'No se pudo comprobar el estado.');
     } finally {
       if (mounted) setState(() => _loading = false);

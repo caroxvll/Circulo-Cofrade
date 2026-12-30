@@ -13,7 +13,8 @@ import '../../auth/auth_provider.dart';
 import '../calendar_provider.dart';
 import '../data/calendar_repository.dart';
 import '../models/organizer_logo.dart';
-import '../../../shared/models/calendar_event.dart';
+import '../../../shared/models/calendar_event.dart';
+import '../../../core/errors/report_error.dart';
 
 Future<bool?> showOrganizerLogoEditSheet(
   BuildContext context,
@@ -182,7 +183,8 @@ class _OrganizerLogoEditSheetState extends ConsumerState<_OrganizerLogoEditSheet
       setState(() => _error = 'El escudo no puede superar 1 MB.');
     } on ImageTooLargeAfterCompressException {
       setState(() => _error = 'El escudo es demasiado grande. Prueba con otra imagen.');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'organizer_logo_edit_sheet');
       setState(() => _error = 'No se pudo guardar el escudo.');
     } finally {
       if (mounted) setState(() => _saving = false);

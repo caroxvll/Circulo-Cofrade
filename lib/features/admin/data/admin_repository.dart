@@ -138,14 +138,14 @@ class AdminRepository {
 
   Future<SignupPulse> fetchSignupPulse() async {
     if (_client == null) throw const AdminUnavailableException();
-    final row = await _client!.rpc('admin_signup_pulse');
+    final row = await _client.rpc('admin_signup_pulse');
     if (row is! Map) throw const AdminUnavailableException();
     return SignupPulse.fromJson(Map<String, dynamic>.from(row));
   }
 
   Future<XIngestSettings> fetchXIngestSettings() async {
     if (_client == null) throw const AdminUnavailableException();
-    final row = await _client!
+    final row = await _client
         .from('x_ingest_settings')
         .select()
         .eq('id', 1)
@@ -160,18 +160,18 @@ class AdminRepository {
     required int maxPostsPerAccount,
   }) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.from('x_ingest_settings').update({
+    await _client.from('x_ingest_settings').update({
       'enabled': enabled,
       'interval_minutes': intervalMinutes,
       'max_posts_per_account': maxPostsPerAccount,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
-      'updated_by': _client!.auth.currentUser?.id,
+      'updated_by': _client.auth.currentUser?.id,
     }).eq('id', 1);
   }
 
   Future<List<XIngestAccount>> fetchXIngestAccounts() async {
     if (_client == null) return [];
-    final rows = await _client!
+    final rows = await _client
         .from('x_ingest_accounts')
         .select('*, forum_topics(title)')
         .order('handle');
@@ -192,10 +192,10 @@ class AdminRepository {
       'handle': handle.trim().replaceFirst(RegExp(r'^@+'), ''),
     };
     if (id != null && id.isNotEmpty) {
-      await _client!.from('x_ingest_accounts').update(payload).eq('id', id);
+      await _client.from('x_ingest_accounts').update(payload).eq('id', id);
       return;
     }
-    await _client!.from('x_ingest_accounts').upsert(
+    await _client.from('x_ingest_accounts').upsert(
           payload,
           onConflict: 'topic_id',
         );
@@ -206,7 +206,7 @@ class AdminRepository {
     required bool enabled,
   }) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!
+    await _client
         .from('x_ingest_accounts')
         .update({'ingest_enabled': enabled})
         .eq('id', id);
@@ -214,12 +214,12 @@ class AdminRepository {
 
   Future<void> deleteXIngestAccount(String id) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.from('x_ingest_accounts').delete().eq('id', id);
+    await _client.from('x_ingest_accounts').delete().eq('id', id);
   }
 
   Future<List<XIngestDraft>> fetchXIngestDrafts({String status = 'pending'}) async {
     if (_client == null) return [];
-    final rows = await _client!
+    final rows = await _client
         .from('x_ingest_drafts')
         .select('*, forum_topics(title)')
         .eq('status', status)
@@ -237,7 +237,7 @@ class AdminRepository {
     String? accountId,
   }) async {
     if (_client == null) throw const AdminUnavailableException();
-    final response = await _client!.functions.invoke(
+    final response = await _client.functions.invoke(
       'x-ingest-pull',
       body: {
         'force': force,
@@ -262,7 +262,7 @@ class AdminRepository {
     required String body,
   }) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.rpc(
+    await _client.rpc(
       'x_ingest_publish_draft',
       params: {
         'p_draft_id': draftId,
@@ -275,7 +275,7 @@ class AdminRepository {
 
   Future<void> discardXIngestDraft(String draftId) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.rpc(
+    await _client.rpc(
       'x_ingest_discard_draft',
       params: {'p_draft_id': draftId},
     );
@@ -284,7 +284,7 @@ class AdminRepository {
   Future<List<ForumTopic>> fetchPendingTopics() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_topics')
         .select(
           '*, profiles!author_id(avatar_url, display_name, handle, verified)',
@@ -300,7 +300,7 @@ class AdminRepository {
   Future<List<ForumTopic>> fetchEditorialPosts({int limit = 40}) async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_topics')
         .select(
           '*, profiles!author_id(avatar_url, display_name, handle, verified)',
@@ -322,7 +322,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    final row = await _client!.rpc(
+    final row = await _client.rpc(
       'create_editorial_post',
       params: {
         'p_title': title.trim(),
@@ -345,7 +345,7 @@ class AdminRepository {
     required String coverImageUrl,
   }) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.rpc(
+    await _client.rpc(
       'set_editorial_cover',
       params: {
         'p_topic_id': topicId,
@@ -389,7 +389,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    final response = await _client!.functions.invoke(
+    final response = await _client.functions.invoke(
       'editorial-video-upload',
       body: {
         'topicId': topicId,
@@ -434,7 +434,7 @@ class AdminRepository {
     String? videoExternalId,
   }) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.rpc(
+    await _client.rpc(
       'set_editorial_video',
       params: {
         'p_topic_id': topicId,
@@ -450,7 +450,7 @@ class AdminRepository {
   /// Consulta Stream y marca ready si ya terminó el HLS.
   Future<bool> finalizeEditorialVideo({required String topicId}) async {
     if (_client == null) throw const AdminUnavailableException();
-    final response = await _client!.functions.invoke(
+    final response = await _client.functions.invoke(
       'editorial-video-finalize',
       body: {'topicId': topicId},
     );
@@ -462,7 +462,7 @@ class AdminRepository {
   Future<List<ModerationReport>> fetchPendingReports() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('reports')
         .select('*, profiles!reporter_id(handle)')
         .eq('status', 'pending')
@@ -476,7 +476,7 @@ class AdminRepository {
   Future<void> resolveReport(String reportId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('reports')
         .update({'status': 'resolved'})
         .eq('id', reportId);
@@ -488,7 +488,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('reports')
         .update({'status': 'resolved'})
         .eq('target_type', targetType)
@@ -502,7 +502,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'suspended_at': DateTime.now().toUtc().toIso8601String(),
@@ -515,7 +515,7 @@ class AdminRepository {
   Future<void> unsuspendProfile(String profileId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'suspended_at': null,
@@ -531,7 +531,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'verified': verified,
@@ -546,7 +546,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('profiles')
         .update({
           'is_chronicler': chronicler,
@@ -645,7 +645,7 @@ class AdminRepository {
 
     final handles = <String, String>{};
     if (profileIds.isNotEmpty) {
-      final rows = await _client!
+      final rows = await _client
           .from('profiles')
           .select('id, handle')
           .inFilter('id', profileIds.toList());
@@ -656,7 +656,7 @@ class AdminRepository {
 
     final topics = <String, Map<String, dynamic>>{};
     if (topicIds.isNotEmpty) {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_topics')
           .select('id, title, forum_id, author_id')
           .inFilter('id', topicIds.toList());
@@ -667,7 +667,7 @@ class AdminRepository {
 
     final replies = <String, Map<String, dynamic>>{};
     if (replyIds.isNotEmpty) {
-      final rows = await _client!
+      final rows = await _client
           .from('forum_replies')
           .select(
             'id, content, topic_id, author_id, forum_topics(forum_id, title)',
@@ -872,7 +872,7 @@ class AdminRepository {
       payload['rejected_at'] = null;
     }
 
-    await _client!.from('forum_topics').update(payload).eq('id', topicId);
+    await _client.from('forum_topics').update(payload).eq('id', topicId);
   }
 
   /// Historial de rechazos, más recientes primero. [forumIds] filtra foros (moderador).
@@ -884,7 +884,7 @@ class AdminRepository {
     if (_client == null) return [];
     if (forumIds != null && forumIds.isEmpty) return [];
 
-    var query = _client!
+    var query = _client
         .from('forum_topics')
         .select(
           '*, profiles!author_id(avatar_url, display_name, handle, verified)',
@@ -907,7 +907,7 @@ class AdminRepository {
   Future<void> deleteEditorialVideoMedia({required String topicId}) async {
     if (_client == null) throw const AdminUnavailableException();
     try {
-      await _client!.functions.invoke(
+      await _client.functions.invoke(
         'editorial-video-delete',
         body: {'topicId': topicId},
       );
@@ -923,7 +923,7 @@ class AdminRepository {
     if (_client == null) throw const AdminUnavailableException();
 
     try {
-      final row = await _client!
+      final row = await _client
           .from('forum_topics')
           .select('is_editorial, video_provider, video_external_id')
           .eq('id', topicId)
@@ -939,7 +939,7 @@ class AdminRepository {
     }
 
     try {
-      await _client!.rpc(
+      await _client.rpc(
         'delete_forum_topic',
         params: {'p_topic_id': topicId},
       );
@@ -948,7 +948,7 @@ class AdminRepository {
           error.message.contains('delete_forum_topic');
       if (!missing) throw const TopicDeleteFailedException();
 
-      final deleted = await _client!
+      final deleted = await _client
           .from('forum_topics')
           .delete()
           .eq('id', topicId)
@@ -963,7 +963,7 @@ class AdminRepository {
   Future<List<CalendarEvent>> fetchPendingCalendarEvents() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('calendar_events')
         .select('*, profiles!created_by(handle, display_name)')
         .eq('status', 'pending_review')
@@ -976,7 +976,7 @@ class AdminRepository {
   Future<List<ForumTopic>> fetchCloseRequestedTopics() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_topics')
         .select('*, profiles!author_id(avatar_url, verified)')
         .eq('close_status', 'close_requested')
@@ -992,7 +992,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('calendar_events')
         .update({'status': status.dbValue})
         .eq('id', eventId);
@@ -1001,7 +1001,7 @@ class AdminRepository {
   Future<void> deleteCalendarEvent(String eventId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    final deleted = await _client!
+    final deleted = await _client
         .from('calendar_events')
         .delete()
         .eq('id', eventId)
@@ -1015,7 +1015,7 @@ class AdminRepository {
   Future<void> approveTopicClose(String topicId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_topics')
         .update({
           'close_status': 'closed',
@@ -1028,7 +1028,7 @@ class AdminRepository {
   Future<void> rejectTopicCloseRequest(String topicId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_topics')
         .update({'close_status': 'open'})
         .eq('id', topicId);
@@ -1040,7 +1040,7 @@ class AdminRepository {
   }) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_topics')
         .update({'is_pinned': isPinned})
         .eq('id', topicId);
@@ -1049,7 +1049,7 @@ class AdminRepository {
   Future<void> closeTopic(String topicId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_topics')
         .update({
           'close_status': 'closed',
@@ -1061,7 +1061,7 @@ class AdminRepository {
   Future<void> reopenTopic(String topicId) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!
+    await _client
         .from('forum_topics')
         .update({
           'close_status': 'open',
@@ -1116,7 +1116,7 @@ class AdminRepository {
   Future<List<ForumCategory>> fetchPillars() async {
     if (_client == null) return [];
 
-    final rows = await _client!
+    final rows = await _client
         .from('forum_pillars')
         .select()
         .order('sort_order', ascending: true);
@@ -1172,7 +1172,7 @@ class AdminRepository {
     if (sortOrder != null) patch['sort_order'] = sortOrder;
     if (patch.isEmpty) return;
 
-    await _client!.from('forum_pillars').update(patch).eq('id', pillarId);
+    await _client.from('forum_pillars').update(patch).eq('id', pillarId);
   }
 
   Future<String> uploadPillarIcon({
@@ -1199,7 +1199,7 @@ class AdminRepository {
     );
     final path = '$pillarId/icon.${prepared.extension}';
 
-    await _client!.storage
+    await _client.storage
         .from(_forumIconsBucket)
         .uploadBinary(
           path,
@@ -1210,7 +1210,7 @@ class AdminRepository {
           ),
         );
 
-    final publicUrl = _client!.storage
+    final publicUrl = _client.storage
         .from(_forumIconsBucket)
         .getPublicUrl(path);
     return '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
@@ -1240,7 +1240,7 @@ class AdminRepository {
     );
     final path = '$pillarId/cover.${prepared.extension}';
 
-    await _client!.storage
+    await _client.storage
         .from(_forumCoversBucket)
         .uploadBinary(
           path,
@@ -1251,7 +1251,7 @@ class AdminRepository {
           ),
         );
 
-    final publicUrl = _client!.storage
+    final publicUrl = _client.storage
         .from(_forumCoversBucket)
         .getPublicUrl(path);
     return '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
@@ -1260,7 +1260,7 @@ class AdminRepository {
   Future<String?> fetchAppConfig(String key) async {
     if (_client == null) return null;
 
-    final row = await _client!
+    final row = await _client
         .from('app_config')
         .select('value')
         .eq('key', key)
@@ -1274,7 +1274,7 @@ class AdminRepository {
   Future<void> setAppConfig(String key, String value) async {
     if (_client == null) throw const AdminUnavailableException();
 
-    await _client!.from('app_config').upsert({
+    await _client.from('app_config').upsert({
       'key': key,
       'value': value.trim(),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -1304,7 +1304,7 @@ class AdminRepository {
     );
     final path = '_global/forums-hero.${prepared.extension}';
 
-    await _client!.storage
+    await _client.storage
         .from(_forumCoversBucket)
         .uploadBinary(
           path,
@@ -1315,7 +1315,7 @@ class AdminRepository {
           ),
         );
 
-    final publicUrl = _client!.storage
+    final publicUrl = _client.storage
         .from(_forumCoversBucket)
         .getPublicUrl(path);
     return '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
@@ -1344,7 +1344,7 @@ class AdminRepository {
           : pillars.map((p) => p.sortOrder).reduce((a, b) => a > b ? a : b) + 1;
     }
 
-    final row = await _client!
+    final row = await _client
         .from('forum_pillars')
         .insert({
           'id': trimmedId,
@@ -1363,7 +1363,7 @@ class AdminRepository {
 
   Future<void> deletePillar(String pillarId) async {
     if (_client == null) throw const AdminUnavailableException();
-    await _client!.from('forum_pillars').delete().eq('id', pillarId);
+    await _client.from('forum_pillars').delete().eq('id', pillarId);
   }
 
   ForumCategory _pillarFromRow(Map<String, dynamic> row) {

@@ -73,6 +73,15 @@ Future<void> showOwnProfileMenu(BuildContext context, WidgetRef ref) async {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.link_rounded, color: AppColors.burgundy),
+              title: const Text('Cuentas vinculadas'),
+              subtitle: const Text('Entra con email, Google o Apple a la misma cuenta'),
+              onTap: () {
+                Navigator.pop(ctx);
+                context.push('/perfil/cuentas-vinculadas');
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.block_outlined, color: AppColors.burgundy),
               title: const Text('Cuentas bloqueadas'),
               onTap: () {

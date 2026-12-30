@@ -22,7 +22,8 @@ import 'widgets/hermandad_official_title_field.dart';
 import 'widgets/hermandad_post_image_picker.dart';
 import 'widgets/official_post_categories_picker.dart';
 import 'widgets/scheduled_post_datetime_picker.dart';
-import '../../core/widgets/cofradeo_skeleton.dart';
+import '../../core/widgets/cofradeo_skeleton.dart';
+import '../../core/errors/report_error.dart';
 
 class HermandadScheduledPostsScreen extends ConsumerWidget {
   const HermandadScheduledPostsScreen({super.key});
@@ -584,7 +585,8 @@ class _PendingPostEditSheetState extends ConsumerState<_PendingPostEditSheet> {
       setState(() => _error = 'La imagen es demasiado grande.');
     } on OfficialPostImageTooLargeException {
       setState(() => _error = 'La imagen supera 5 MB.');
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'hermandad_scheduled_posts_screen');
       setState(() => _error = 'No se pudo guardar los cambios.');
     } finally {
       if (mounted) setState(() => _submitting = false);

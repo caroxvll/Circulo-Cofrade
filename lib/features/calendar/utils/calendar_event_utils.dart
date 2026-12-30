@@ -204,15 +204,18 @@ class CalendarEventTiming {
 }
 
 Duration _defaultEventDuration(EventType type) => switch (type) {
-      // Estimación para “en curso” / fin de ventana en la app (no es duración real del cortejo).
-      EventType.procesion => const Duration(hours: 4),
-      EventType.gloria => const Duration(hours: 2),
+      // Estimación para “en curso” / fin de ventana en la app (no es duración
+      // real del cortejo). Igual que en SQL can_post_event_live_update
+      // (supabase/event_live_more_types.sql). Con hora de fin o franjas, mandan.
+      EventType.procesion => const Duration(hours: 6),
+      EventType.gloria => const Duration(hours: 4),
       EventType.ensayo => const Duration(hours: 4),
       EventType.iguala => const Duration(hours: 4),
       EventType.concierto => const Duration(hours: 2),
       EventType.culto => const Duration(hours: 2),
-      EventType.besamanos => const Duration(hours: 2),
-      EventType.besapies => const Duration(hours: 2),
+      // Besamanos / besapiés suelen durar el día entero.
+      EventType.besamanos => const Duration(hours: 8),
+      EventType.besapies => const Duration(hours: 8),
       EventType.quinario => const Duration(hours: 2),
       EventType.triduo => const Duration(hours: 2),
       EventType.pregon => const Duration(hours: 2),

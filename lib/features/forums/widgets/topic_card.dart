@@ -1040,7 +1040,7 @@ class _NoticiasStatsRow extends StatelessWidget {
       children: [
         Icon(Icons.visibility_outlined, size: 12, color: AppColors.textMuted),
         const SizedBox(width: 3),
-        Text('${formatCount(topic.viewCount)}', style: style),
+        Text(formatCount(topic.viewCount), style: style),
         const SizedBox(width: 10),
         Icon(Icons.chat_bubble_outline, size: 12, color: AppColors.textMuted),
         const SizedBox(width: 3),
@@ -1325,16 +1325,14 @@ class _TopicListLeading extends StatelessWidget {
     required this.pinned,
     required this.size,
     required this.showNewBadge,
-    this.compact = false,
-    this.showPinBadge = true,
   });
 
   final ForumTopic topic;
   final bool pinned;
   final double size;
   final bool showNewBadge;
-  final bool compact;
-  final bool showPinBadge;
+  final bool compact = false;
+  final bool showPinBadge = true;
 
   @override
   Widget build(BuildContext context) {

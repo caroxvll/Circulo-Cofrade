@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +29,7 @@ import '../utils/calendar_event_utils.dart';
 import '../utils/event_import_parser.dart';
 import '../../forums/utils/hermandad_season_acts.dart' show organizerMatchScore;
 import 'organizer_picker_sheet.dart';
+import '../../../core/errors/report_error.dart';
 
 Future<void> showEventComposeSheet(
   BuildContext context,
@@ -436,29 +436,64 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
   int? get _seasonNumber => _type == EventType.ensayo ? _ensayoN : null;
   bool get _seasonRetranqueo => _type == EventType.muda && _withRetranqueo;
 
+  /// El evento manda: siempre se puede elegir Cristo, Virgen o ambos (y
+  /// Cristo 2 si la hermandad saca dos). Si la ficha de la hermandad no lo
+  /// tenía, se amplía al guardar ([_widenSeasonProfile]).
   List<SeasonPaso> _pasoChoices({
     required HermandadSeasonProfile profile,
     required bool linked,
   }) {
-    if (!linked) {
-      return const [SeasonPaso.ambos, SeasonPaso.cristo, SeasonPaso.virgen];
+    if (linked && profile.pasosLayout == HermandadPasosLayout.dosCristosVirgen) {
+      return const [
+        SeasonPaso.ambos,
+        SeasonPaso.cristo,
+        SeasonPaso.cristo2,
+        SeasonPaso.virgen,
+      ];
     }
-    return profile.pasosLayout.eventChoices;
+    return const [SeasonPaso.ambos, SeasonPaso.cristo, SeasonPaso.virgen];
   }
 
   SeasonPaso _resolvedPaso({
     required HermandadSeasonProfile profile,
     required bool linked,
   }) {
-    if (!linked) return _paso;
-    return profile.pasosLayout.resolvedEventPaso(_paso);
+    final choices = _pasoChoices(profile: profile, linked: linked);
+    return choices.contains(_paso) ? _paso : SeasonPaso.ambos;
+  }
+
+  /// Si el evento lleva algo que la ficha de temporada de la hermandad no
+  /// contemplaba (3º ensayo, ensayo solo de la Virgen…), la pone al día.
+  /// Sin permiso para tocar la ficha, no pasa nada: el evento ya se guardó.
+  Future<void> _widenSeasonProfile({
+    required String hermandadId,
+    required SeasonPaso paso,
+  }) async {
+    if (_type != EventType.ensayo && _type != EventType.iguala) return;
+    try {
+      final store = ref.read(hermandadSeasonProfileStoreProvider);
+      final current = await store.fetch(hermandadId);
+      final widened = current.widenedFor(
+        typeDb: _type.dbValue,
+        paso: paso,
+        seasonN: _seasonNumber,
+      );
+      if (widened == null) return;
+      await store.save(hermandadId, widened);
+      ref.invalidate(hermandadSeasonProfileProvider(hermandadId));
+    } catch (_) {}
   }
 
   List<Widget> _seasonActFields() {
     final profile = _seasonProfile();
     final topicId = _hermandadTopicId?.trim();
     final linked = topicId != null && topicId.isNotEmpty;
-    final ensayoMax = (linked ? profile.ensayoCount : 8).clamp(1, 8);
+    // Al menos hasta el 4º; más si la hermandad tiene más o ya estaba marcado.
+    final ensayoMax = [
+      4,
+      if (linked) profile.ensayoCount,
+      _ensayoN,
+    ].reduce((a, b) => a > b ? a : b).clamp(1, 12);
     final showRetr = _showRetranqueo &&
         (!linked || profile.mudaMode != MudaRetranqueoMode.mudaOnly);
     final pasoChoices = _pasoChoices(profile: profile, linked: linked);
@@ -1102,6 +1137,10 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
         );
       }
 
+      if (linked) {
+        await _widenSeasonProfile(hermandadId: hermandadId, paso: paso);
+      }
+
       invalidateCalendarMonth(ref, _date);
       if (spanUntil != null) invalidateCalendarMonth(ref, spanUntil);
       ref.read(calendarEventsEpochProvider.notifier).bump();
@@ -1117,10 +1156,10 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
             content: Text(
               hermandadId != null && hermandadId.isNotEmpty
                   ? _isEditing
-                      ? 'Actualizado en ${hermandadName ?? organizer}'
+                      ? 'Actualizado en $hermandadName'
                       : isAdmin
-                          ? 'Publicado en ${hermandadName ?? organizer}'
-                          : 'Enviado a la Junta · ${hermandadName ?? organizer}'
+                          ? 'Publicado en $hermandadName'
+                          : 'Enviado a la Junta · $hermandadName'
                   : _isEditing
                       ? 'Evento actualizado'
                       : isAdmin
@@ -1140,7 +1179,8 @@ class _EventComposeSheetState extends ConsumerState<_EventComposeSheet> {
       setState(() => _error = 'La imagen es demasiado grande. Prueba con otra.');
     } on PostgrestException catch (e) {
       setState(() => _error = calendarSaveErrorMessage(e));
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, where: 'event_compose_sheet');
       setState(() => _error = 'No se pudo guardar el evento. Inténtalo de nuevo.');
     } finally {
       if (mounted) setState(() => _submitting = false);

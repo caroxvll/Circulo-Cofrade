@@ -165,6 +165,47 @@ class HermandadSeasonProfile {
     );
   }
 
+  /// La ficha ampliada para que cuadre con un evento que se acaba de guardar
+  /// (p. ej. un «3º ensayo» o un ensayo solo de la Virgen), o null si ya
+  /// cuadraba. Así el resumen de temporada de la hermandad no se queda corto
+  /// cuando el evento se etiqueta directamente.
+  HermandadSeasonProfile? widenedFor({
+    required String typeDb,
+    required SeasonPaso paso,
+    int? seasonN,
+  }) {
+    var next = this;
+    final specificPaso = paso == SeasonPaso.cristo || paso == SeasonPaso.virgen;
+
+    // Solo Cristo / solo Virgen y aparece el otro paso → Cristo y Virgen.
+    if ((pasosLayout == HermandadPasosLayout.cristo &&
+            (paso == SeasonPaso.virgen || paso == SeasonPaso.ambos)) ||
+        (pasosLayout == HermandadPasosLayout.virgen &&
+            (paso == SeasonPaso.cristo || paso == SeasonPaso.ambos))) {
+      next = next.copyWith(pasosLayout: HermandadPasosLayout.cristoVirgen);
+    }
+
+    final layout = next.pasosLayout;
+    if (typeDb == 'ensayo') {
+      if (seasonN != null && seasonN > next.ensayoCount) {
+        next = next.copyWith(ensayoCount: seasonN.clamp(1, 12));
+      }
+      if (specificPaso && layout.canSplitPasos && !next.ensayoSplit) {
+        next = next.copyWith(ensayoSplit: true);
+      }
+    } else if (typeDb == 'iguala') {
+      if (specificPaso && layout.canSplitPasos && !next.igualaSplit) {
+        next = next.copyWith(igualaSplit: true);
+      }
+    }
+
+    final changed = next.pasosLayout != pasosLayout ||
+        next.ensayoCount != ensayoCount ||
+        next.ensayoSplit != ensayoSplit ||
+        next.igualaSplit != igualaSplit;
+    return changed ? next : null;
+  }
+
   Map<String, dynamic> toDb(String topicId) => {
         'topic_id': topicId,
         'pasos_layout': pasosLayout.dbValue,
